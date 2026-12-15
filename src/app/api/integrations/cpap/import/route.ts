@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
   try {
     const { user } = await requireUser(req);
     const body = (await req.json()) as { text?: string; base64?: string; fileName?: string };
-    if (!body.text && !body.base64) {
+    if (typeof body.text !== 'string' && !body.base64) {
       return NextResponse.json({ error: 'A CPAP file is required' }, { status: 400 });
     }
 

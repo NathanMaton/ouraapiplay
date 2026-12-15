@@ -137,7 +137,7 @@ function dedupeNights(nights: CpapNight[]): CpapNight[] {
 // OSCAR "Summary" CSV or a myAir nightly CSV.
 export function parseCpapCsv(csvText: string): CpapImportResult {
   const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
-  if (lines.length < 2) throw new Error('The CPAP CSV has no data rows.');
+  if (lines.length < 2) throw new Error('Unrecognized CPAP file. Upload a myAir JSON or CSV, the SD card STR.edf, or an OSCAR Summary CSV.');
   const delimiter = detectDelimiter(lines[0]);
   const header = splitCsvLine(lines[0], delimiter).map((h) => h.toLowerCase());
   const find = (pred: (h: string) => boolean) => header.findIndex(pred);
