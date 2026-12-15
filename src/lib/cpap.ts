@@ -47,7 +47,7 @@ function round(value: number, places = 2): number {
 function finite(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
   let text = String(value).trim();
-  if (typeof value !== 'number') text = /^-?\d+,\d+$/.test(text) ? text.replace(',', '.') : text.replace(/,/g, '');
+  if (typeof value !== 'number') text = /^-?\d+,\d{1,2}$/.test(text) ? text.replace(',', '.') : text.replace(/,/g, '');
   const n = typeof value === 'number' ? value : Number(text);
   return Number.isFinite(n) ? n : null;
 }

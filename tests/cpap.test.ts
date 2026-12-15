@@ -100,6 +100,11 @@ test('parseCpapCsv handles semicolon files with decimal commas and day-first dat
   );
 });
 
+test('parseCpapCsv keeps thousands separators in usage minutes', () => {
+  const result = parseCpapCsv('Date,Usage (min),AHI\n2026-12-10,"1,020",2.0');
+  assert.equal(result.nights[0].usageHours, 17);
+});
+
 test('parseResmedStrEdf rejects headers with invalid samples per record', () => {
   const edf = buildStrEdf('2026-12-10', [{ label: 'Mask Dur', dim: 'min', physMin: 0, physMax: 1440, values: [452] }]);
   const bad = edf.slice();
