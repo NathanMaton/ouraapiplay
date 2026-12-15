@@ -22,7 +22,7 @@ function buildLocalFallbackReply(
   const recent = dailySummaries.slice(-7);
   if (recent.length === 0) {
     return (
-      'I do not see any synced Whoop, Oura, or energy check-in data yet. ' +
+      'I do not see any synced Whoop, Oura, CPAP, or energy check-in data yet. ' +
       'Connect your Oura or Whoop in the Sources tab (or click "Load 14-day sample data") ' +
       'and log a quick energy check-in so I can analyze your recovery, HRV, and experiment results.'
     );
@@ -36,6 +36,8 @@ function buildLocalFallbackReply(
   if (stats.avgOuraReadiness !== null) summaryBits.push(`Oura Readiness: **${stats.avgOuraReadiness}/100**`);
   if (stats.avgHrv !== null) summaryBits.push(`HRV: **${stats.avgHrv} ms**`);
   if (stats.avgSleepHrs !== null) summaryBits.push(`Sleep: **${stats.avgSleepHrs} hrs**`);
+  if (stats.avgCpapAhi !== null && stats.avgCpapAhi !== undefined) summaryBits.push(`CPAP AHI: **${stats.avgCpapAhi}/h**`);
+  if (stats.avgCpapUsageHrs !== null && stats.avgCpapUsageHrs !== undefined) summaryBits.push(`CPAP use: **${stats.avgCpapUsageHrs} hrs**`);
   if (summaryBits.length > 0) {
     lines.push(summaryBits.join(' · '));
   }
@@ -58,7 +60,20 @@ function buildLocalFallbackReply(
   }
 
   const q = question.toLowerCase();
-  if (q.includes('low') || q.includes('crash') || q.includes('tired') || q.includes('energy')) {
+  const cpapNights = recent.filter((d) => d.cpap_ahi !== null || d.cpap_usage_hrs !== null);
+  if (/cpap|ahi|apnea|leak|mask|pressure/.test(q) && cpapNights.length > 0) {
+    lines.push('\n**CPAP nights (dated by wake-up morning):**');
+    for (const d of cpapNights) {
+      const bits = [
+        d.cpap_usage_hrs !== null ? `${d.cpap_usage_hrs}h use` : null,
+        d.cpap_ahi !== null ? `AHI ${d.cpap_ahi}/h` : null,
+        d.cpap_leak_95 !== null ? `leak ${d.cpap_leak_95} L/min` : null,
+        d.cpap_pressure !== null ? `${d.cpap_pressure} cmH2O` : null,
+        d.combined_sleep_hrs !== null ? `wearable sleep ${d.combined_sleep_hrs}h` : null,
+      ].filter(Boolean);
+      lines.push(`- ${d.date}: ${bits.join(', ')}`);
+    }
+  } else if (q.includes('low') || q.includes('crash') || q.includes('tired') || q.includes('energy')) {
     const lowest = [...recent]
       .filter((d) => d.energy_level !== null)
       .sort((a, b) => (a.energy_level ?? 99) - (b.energy_level ?? 99))[0];
@@ -181,6 +196,7 @@ Rules:
 - Daily metrics cannot verify an intraday event. A dated note is a report, not an intraday measurement. Say when a timing, value, or metric is unavailable.
 - Distinguish observations and correlations from causes; acknowledge small samples and changes tested together.
 - Do not describe sample data as actual readings or assume data implies a live connection. Mention demo provenance when relevant and use the stated connection counts.
+- CPAP AHI, leak and pressure are machine estimates: do not diagnose or suggest changing prescribed pressure settings; suggest raising persistent changes with their sleep clinician.
 - When asked to design an experiment, propose a 7-14 day protocol with a clear hypothesis and 2-3 target metrics unless the user requests a different design.
 
 ${contextText}`;

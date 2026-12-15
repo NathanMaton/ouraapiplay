@@ -11,8 +11,42 @@ import {
   Upload,
   Unplug,
   Sparkles,
+  Wind,
 } from 'lucide-react';
 import type { HealthSource, MediaEvent } from '@/lib/types';
+
+export interface CpapUpload {
+  fileName: string;
+  text?: string;
+  base64?: string;
+}
+
+const CPAP_FORMAT_NAMES: Record<string, string> = {
+  resmed_sd: 'ResMed SD card',
+  oscar: 'OSCAR CSV',
+  myair: 'myAir',
+};
+
+function readCpapFile(file: File): Promise<CpapUpload> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the file.'));
+    if (/\.edf$/i.test(file.name)) {
+      reader.onload = () => {
+        const bytes = new Uint8Array(reader.result as ArrayBuffer);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        }
+        resolve({ fileName: file.name, base64: btoa(binary) });
+      };
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.onload = () => resolve({ fileName: file.name, text: String(reader.result || '') });
+      reader.readAsText(file);
+    }
+  });
+}
 
 interface SourcesTabProps {
   sources: HealthSource[];
@@ -29,6 +63,7 @@ interface SourcesTabProps {
   onStartWhoopOAuth: () => Promise<void>;
   onSyncWhoop: () => Promise<string>;
   onImportWhoopCsv: (csv: string) => Promise<string>;
+  onImportCpapFile: (file: CpapUpload) => Promise<string>;
   onDisconnect: (provider: string) => Promise<void>;
   onSendTestCameraEvent: () => Promise<string>;
 }
@@ -44,11 +79,15 @@ export function SourcesTab({
   onStartWhoopOAuth,
   onSyncWhoop,
   onImportWhoopCsv,
+  onImportCpapFile,
   onDisconnect,
   onSendTestCameraEvent,
 }: SourcesTabProps) {
   const whoop = sources.find((s) => s.provider === 'whoop');
   const oura = sources.find((s) => s.provider === 'oura');
+  const cpap = sources.find((s) => s.provider === 'cpap');
+  const cpapFormatRaw = cpap?.config?.last_import_format;
+  const cpapFormat = typeof cpapFormatRaw === 'string' ? CPAP_FORMAT_NAMES[cpapFormatRaw] ?? cpapFormatRaw : null;
 
   const [ouraToken, setOuraToken] = useState('');
   const [whoopToken, setWhoopToken] = useState('');
@@ -364,6 +403,79 @@ export function SourcesTab({
         </div>
       </div>
 
+      {/* CPAP CARD */}
+      <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-teal-500/15 border border-teal-500/30 flex items-center justify-center text-teal-300">
+              <Wind className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-white">ResMed CPAP (AirSense / AirCurve)</h3>
+              <p className="text-xs text-slate-400">Nightly AHI, usage hours, mask leak &amp; pressure, lined up with Whoop/Oura sleep</p>
+            </div>
+          </div>
+          <StatusPill status={cpap?.status || 'disconnected'} />
+        </div>
+
+        {cpap?.status === 'connected' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#0a0d12] border border-[#242e40] px-3.5 py-2.5 text-xs">
+            <span className="text-slate-400">
+              Last import:{' '}
+              <span className="text-slate-200">
+                {cpap.last_synced_at ? new Date(cpap.last_synced_at).toLocaleString() : 'Never'}
+              </span>
+              {cpapFormat && <span className="text-slate-500"> · {cpapFormat}</span>}
+            </span>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() =>
+                run('cpap-disc', async () => {
+                  await onDisconnect('cpap');
+                  return 'CPAP source disconnected. Imported nights stay in your history.';
+                })
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-medium"
+            >
+              <Unplug className="w-3 h-3" /> Disconnect
+            </button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 space-y-2.5">
+            <span className="text-xs font-semibold text-white">1. myAir app data</span>
+            <p className="text-[11px] text-slate-400">
+              myAir has no download button, so import its nightly records: the sleep records JSON that{' '}
+              <span className="text-slate-300">myair.resmed.com</span> loads (save the GetPatientSleepRecords response from your browser&apos;s developer tools), or a CSV with Date, Usage hours, Events per hour (AHI) and Leak (L/min) columns. myAir does not report pressure; use the SD card for that.
+            </p>
+            <CpapUploadButton
+              label="Upload myAir JSON or CSV"
+              accept=".json,.csv,application/json,text/csv"
+              disabled={busy !== null}
+              busy={busy === 'cpap-myair'}
+              onFile={(file) => run('cpap-myair', async () => onImportCpapFile(await readCpapFile(file)))}
+            />
+          </div>
+          <div className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 space-y-2.5">
+            <span className="text-xs font-semibold text-white">2. SD card or OSCAR (full detail, includes pressure)</span>
+            <p className="text-[11px] text-slate-400">
+              Upload <code className="text-teal-300">STR.edf</code> from the root of the machine&apos;s SD card, or from{' '}
+              <a href="https://www.sleepfiles.com/OSCAR/" target="_blank" rel="noreferrer" className="text-teal-300 hover:underline">OSCAR</a>{' '}
+              choose File &gt; Export CSV &gt; Summary. Re-importing the same nights updates them instead of duplicating.
+            </p>
+            <CpapUploadButton
+              label="Upload STR.edf or OSCAR Summary CSV"
+              accept=".edf,.csv,text/csv"
+              disabled={busy !== null}
+              busy={busy === 'cpap-sd'}
+              onFile={(file) => run('cpap-sd', async () => onImportCpapFile(await readCpapFile(file)))}
+            />
+          </div>
+        </div>
+      </div>
+
       {/* PASSIVE CAMERA & FUTURE SOURCES CARD */}
       <div className="rounded-2xl bg-[#11161f] border border-violet-500/30 p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -435,6 +547,42 @@ Authorization: Bearer <supabase_access_token>
         </div>
       </div>
     </div>
+  );
+}
+
+function CpapUploadButton({
+  label,
+  accept,
+  disabled,
+  busy,
+  onFile,
+}: {
+  label: string;
+  accept: string;
+  disabled: boolean;
+  busy: boolean;
+  onFile: (file: File) => void;
+}) {
+  return (
+    <label
+      className={`flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl border border-dashed border-[#2c3850] hover:border-teal-500/50 text-xs text-slate-300 transition ${
+        disabled ? 'opacity-50 pointer-events-none' : 'cursor-pointer'
+      }`}
+    >
+      <Upload className="w-3.5 h-3.5 text-teal-300" />
+      <span>{busy ? 'Importing...' : label}</span>
+      <input
+        type="file"
+        accept={accept}
+        className="hidden"
+        disabled={disabled}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) onFile(file);
+          e.target.value = '';
+        }}
+      />
+    </label>
   );
 }
 

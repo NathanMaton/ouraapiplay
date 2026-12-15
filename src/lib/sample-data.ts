@@ -39,6 +39,14 @@ export async function loadSampleDataForUser(admin: SupabaseClient, userId: strin
     { rec: 86, whrv: 78, wrhr: 52, strain: 12.4, wslp: 468, oready: 88, oslp: 89, oact: 82, ohrv: 76, energy: 9, focus: 9, mood: 9, adhered: true, note: 'Strong morning recovery and clear head' },
   ];
 
+  // ResMed CPAP nights: [usage h, AHI, 95th pct leak L/min, median pressure, 95th pct pressure]
+  const cpap: Array<[number, number, number, number, number]> = [
+    [5.9, 4.6, 26.4, 10.1, 12.6], [5.4, 5.1, 28.9, 10.4, 12.9], [6.8, 3.2, 17.5, 9.6, 11.8], [5.1, 5.8, 31.2, 10.6, 13.1],
+    [6.6, 3.6, 19.8, 9.8, 12.1], [7.1, 2.7, 14.2, 9.4, 11.6], [6.9, 3.1, 16.1, 9.5, 11.7],
+    [7.3, 2.2, 11.8, 9.1, 11.2], [7.5, 1.9, 10.4, 9.0, 11.0], [7.7, 1.6, 9.2, 8.8, 10.9], [7.0, 2.8, 15.3, 9.3, 11.5],
+    [7.8, 1.4, 8.6, 8.7, 10.8], [7.4, 1.8, 10.1, 8.9, 11.0], [7.7, 1.3, 8.1, 8.6, 10.7],
+  ];
+
   const expStart = daysAgo(6);
 
   // Create sample experiment if not already present
@@ -90,6 +98,15 @@ export async function loadSampleDataForUser(admin: SupabaseClient, userId: strin
       { user_id: userId, provider: 'manual', domain: 'energy', metric_key: 'energy_rating', recorded_date: date, observed_at: observedAt, value_num: p.energy, unit: '/10', metadata: meta },
       { user_id: userId, provider: 'manual', domain: 'energy', metric_key: 'focus_rating', recorded_date: date, observed_at: observedAt, value_num: p.focus, unit: '/10', metadata: meta },
       { user_id: userId, provider: 'manual', domain: 'energy', metric_key: 'mood_rating', recorded_date: date, observed_at: observedAt, value_num: p.mood, unit: '/10', metadata: meta }
+    );
+    const [use, ahi, leak, press, press95] = cpap[i];
+    const cpapMeta = { ...meta, import_format: 'resmed_sd' };
+    rows.push(
+      { user_id: userId, provider: 'cpap', domain: 'sleep', metric_key: 'usage_hours', recorded_date: date, observed_at: observedAt, value_num: use, unit: 'h', metadata: cpapMeta },
+      { user_id: userId, provider: 'cpap', domain: 'sleep', metric_key: 'ahi_events_per_hr', recorded_date: date, observed_at: observedAt, value_num: ahi, unit: 'events/h', metadata: cpapMeta },
+      { user_id: userId, provider: 'cpap', domain: 'sleep', metric_key: 'leak_95_l_min', recorded_date: date, observed_at: observedAt, value_num: leak, unit: 'L/min', metadata: cpapMeta },
+      { user_id: userId, provider: 'cpap', domain: 'sleep', metric_key: 'pressure_median_cmh2o', recorded_date: date, observed_at: observedAt, value_num: press, unit: 'cmH2O', metadata: cpapMeta },
+      { user_id: userId, provider: 'cpap', domain: 'sleep', metric_key: 'pressure_95_cmh2o', recorded_date: date, observed_at: observedAt, value_num: press95, unit: 'cmH2O', metadata: cpapMeta }
     );
 
     logRows.push({

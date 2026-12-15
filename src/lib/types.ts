@@ -1,5 +1,5 @@
 export type SourceProvider = 'whoop' | 'oura' | 'camera' | 'garmin' | 'manual' | string;
-export type SourceCategory = 'wearable' | 'passive_camera' | 'environment' | 'manual';
+export type SourceCategory = 'wearable' | 'sleep_therapy' | 'passive_camera' | 'environment' | 'manual';
 export type SourceStatus = 'connected' | 'disconnected' | 'error' | 'planned';
 
 export interface HealthSource {
@@ -107,6 +107,11 @@ export interface DailySummary {
   combined_sleep_hrs: number | null;
   camera_posture: number | null;
   camera_desk_min: number | null;
+  cpap_ahi: number | null;
+  cpap_usage_hrs: number | null;
+  cpap_leak_95: number | null;
+  cpap_pressure: number | null;
+  cpap_pressure_95: number | null;
   note: string | null;
 }
 
