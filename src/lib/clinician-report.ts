@@ -205,6 +205,10 @@ export function buildClinicianReportSnapshot(
     return true;
   });
 
+  const inWindowLogs = startCutoff
+    ? logs.filter((l) => l.log_date >= startCutoff && (!latestDate || l.log_date <= latestDate))
+    : logs;
+
   const expSummaries: ClinicianExperimentSummary[] = options.includeExperiments
     ? inWindowExperiments.slice(0, 10).map((exp) => ({
         id: exp.id,
@@ -215,12 +219,12 @@ export function buildClinicianReportSnapshot(
         hypothesis: exp.hypothesis,
         protocol: exp.protocol,
         sameDay: filterStatsForIncludedSections(
-          computeDeepExperimentStats(exp, sorted, logs, { lagDays: 0 }),
+          computeDeepExperimentStats(exp, inWindow, inWindowLogs, { lagDays: 0 }),
           options.includeCpap,
           options.includeWearables
         ),
         lag1: filterStatsForIncludedSections(
-          computeDeepExperimentStats(exp, sorted, logs, { lagDays: 1 }),
+          computeDeepExperimentStats(exp, inWindow, inWindowLogs, { lagDays: 1 }),
           options.includeCpap,
           options.includeWearables
         ),
