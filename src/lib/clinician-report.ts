@@ -210,25 +210,34 @@ export function buildClinicianReportSnapshot(
     : logs;
 
   const expSummaries: ClinicianExperimentSummary[] = options.includeExperiments
-    ? inWindowExperiments.slice(0, 10).map((exp) => ({
-        id: exp.id,
-        title: exp.title,
-        status: exp.status,
-        startedAt: exp.started_at,
-        endedAt: exp.ended_at,
-        hypothesis: exp.hypothesis,
-        protocol: exp.protocol,
-        sameDay: filterStatsForIncludedSections(
-          computeDeepExperimentStats(exp, inWindow, inWindowLogs, { lagDays: 0 }),
-          options.includeCpap,
-          options.includeWearables
-        ),
-        lag1: filterStatsForIncludedSections(
-          computeDeepExperimentStats(exp, inWindow, inWindowLogs, { lagDays: 1 }),
-          options.includeCpap,
-          options.includeWearables
-        ),
-      }))
+    ? inWindowExperiments.slice(0, 10).map((exp) => {
+        const hasAnyLogsForExp = logs.some((l) => l.experiment_id === exp.id && l.adhered !== null);
+        return {
+          id: exp.id,
+          title: exp.title,
+          status: exp.status,
+          startedAt: exp.started_at,
+          endedAt: exp.ended_at,
+          hypothesis: exp.hypothesis,
+          protocol: exp.protocol,
+          sameDay: filterStatsForIncludedSections(
+            computeDeepExperimentStats(exp, inWindow, inWindowLogs, {
+              lagDays: 0,
+              allowWindowFallback: !hasAnyLogsForExp,
+            }),
+            options.includeCpap,
+            options.includeWearables
+          ),
+          lag1: filterStatsForIncludedSections(
+            computeDeepExperimentStats(exp, inWindow, inWindowLogs, {
+              lagDays: 1,
+              allowWindowFallback: !hasAnyLogsForExp,
+            }),
+            options.includeCpap,
+            options.includeWearables
+          ),
+        };
+      })
     : [];
 
   const dailyRows: ClinicianReportDay[] = inWindow

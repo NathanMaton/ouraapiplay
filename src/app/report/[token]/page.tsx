@@ -216,8 +216,9 @@ export default function SharedClinicianReportPage() {
                   <p className="text-xs text-slate-400 print:text-slate-600">Protocol: {exp.protocol}</p>
                 )}
                 <div className="text-[11px] text-slate-400 print:text-slate-600">
-                  Pre-start: {exp.sameDay.preStartDays}d · Adhered: {exp.sameDay.adheredDays}d · Missed:{' '}
-                  {exp.sameDay.missedDays}d
+                  Pre-start: {exp.sameDay.preStartDays}d ·{' '}
+                  {exp.sameDay.adherenceMode === 'window_fallback' ? 'In-window (unlogged)' : 'Adhered'}:{' '}
+                  {exp.sameDay.adheredDays}d · Missed: {exp.sameDay.missedDays}d
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   {exp.sameDay.metrics.map((m) => (
