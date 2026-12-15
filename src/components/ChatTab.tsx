@@ -1,0 +1,179 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { Send, Trash2, Sparkles, Bot, User } from 'lucide-react';
+import type { ChatMessage } from '@/lib/types';
+
+interface ChatTabProps {
+  messages: ChatMessage[];
+  daysCount: number;
+  activeExpCount: number;
+  connectedProviders: string[];
+  onSendMessage: (text: string) => Promise<void>;
+  onClearChat: () => Promise<void>;
+}
+
+const STARTER_PROMPTS = [
+  'Why did my energy change over the last two weeks?',
+  'How is my active experiment affecting HRV and Whoop recovery?',
+  'Compare my Whoop recovery against Oura readiness lately.',
+  'Suggest a 7-day experiment to improve afternoon energy and focus.',
+];
+
+export function ChatTab({
+  messages,
+  daysCount,
+  activeExpCount,
+  connectedProviders,
+  onSendMessage,
+  onClearChat,
+}: ChatTabProps) {
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length, sending]);
+
+  async function submitText(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || sending) return;
+    setError(null);
+    setSending(true);
+    setInput('');
+    try {
+      await onSendMessage(trimmed);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to send message');
+      setInput(trimmed);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="rounded-2xl bg-[#11161f] border border-[#242e40] flex flex-col h-[calc(100vh-190px)] min-h-[520px]">
+      {/* Context bar */}
+      <div className="px-5 py-3.5 border-b border-[#242e40] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs text-slate-300">
+          <Sparkles className="w-4 h-4 text-emerald-400" />
+          <span className="font-semibold text-white">Health &amp; Experiment Coach</span>
+          <span className="text-slate-500">·</span>
+          <span className="text-slate-400">
+            {daysCount} days in context · {activeExpCount} active experiment
+            {activeExpCount === 1 ? '' : 's'}
+            {connectedProviders.length > 0 ? ` · ${connectedProviders.join(', ')}` : ''}
+          </span>
+        </div>
+        {messages.length > 0 && (
+          <button
+            type="button"
+            onClick={onClearChat}
+            className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-rose-300 transition"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Clear chat
+          </button>
+        )}
+      </div>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        {messages.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-center max-w-lg mx-auto space-y-5">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <Bot className="w-5 h-5" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-semibold text-white">
+                Talk to your Whoop, Oura &amp; experiment data
+              </h3>
+              <p className="text-xs text-slate-400">
+                Ask about energy dips, sleep &amp; HRV patterns, or design your next N=1 experiment.
+                Every reply uses your latest synced observations.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+              {STARTER_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => submitText(prompt)}
+                  className="text-left rounded-xl bg-[#0a0d12] hover:bg-[#171e2b] border border-[#242e40] px-3.5 py-2.5 text-xs text-slate-300 transition"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          messages.map((m) => (
+            <div
+              key={m.id}
+              className={`flex gap-3 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+            >
+              {m.role === 'assistant' && (
+                <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
+                  <Bot className="w-4 h-4" />
+                </div>
+              )}
+              <div
+                className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                  m.role === 'user'
+                    ? 'bg-emerald-500 text-slate-950 font-medium'
+                    : 'bg-[#0a0d12] border border-[#242e40] text-slate-200'
+                }`}
+              >
+                {m.content}
+              </div>
+              {m.role === 'user' && (
+                <div className="w-7 h-7 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 shrink-0 mt-0.5">
+                  <User className="w-4 h-4" />
+                </div>
+              )}
+            </div>
+          ))
+        )}
+        {sending && (
+          <div className="flex gap-3 items-center text-xs text-slate-400">
+            <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <Bot className="w-4 h-4 animate-pulse" />
+            </div>
+            Analyzing your biometrics &amp; experiments...
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+
+      {/* Composer */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitText(input);
+        }}
+        className="p-4 border-t border-[#242e40] space-y-2"
+      >
+        {error && <div className="text-xs text-rose-400">{error}</div>}
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Ask about your energy, recovery, HRV, or an experiment..."
+            className="flex-1 rounded-xl bg-[#0a0d12] border border-[#242e40] px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+          />
+          <button
+            type="submit"
+            disabled={sending || !input.trim()}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition disabled:opacity-50"
+          >
+            <Send className="w-4 h-4" />
+            Send
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
