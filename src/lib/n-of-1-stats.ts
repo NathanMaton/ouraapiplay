@@ -179,9 +179,10 @@ export function computeDeepExperimentStats(
   experiment: Experiment,
   dailySummaries: DailySummary[],
   logs: ExperimentLog[],
-  options: { lagDays?: 0 | 1 } = {}
+  options: { lagDays?: 0 | 1; allowWindowFallback?: boolean } = {}
 ): DeepExperimentStats {
   const lagDays: 0 | 1 = options.lagDays === 1 ? 1 : 0;
+  const allowWindowFallback = options.allowWindowFallback !== false;
   const endDate = experiment.ended_at || '9999-12-31';
   const inWindow = (date: string) => date >= experiment.started_at && date <= endDate;
 
@@ -198,7 +199,7 @@ export function computeDeepExperimentStats(
   const windowRows = dailySummaries.filter((d) => inWindow(d.date));
   const adheredSourceDates = checkins.length
     ? Array.from(adheredDates).sort()
-    : windowRows.length >= 2
+    : allowWindowFallback && windowRows.length >= 2
       ? windowRows.map((d) => d.date)
       : [];
   const missedSourceDates = Array.from(missedDates).sort();

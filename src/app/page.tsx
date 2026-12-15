@@ -392,6 +392,7 @@ function Dashboard({ session }: { session: Session }) {
 
         {data && tab === 'sources' && (
           <SourcesTab
+            accessToken={session.access_token}
             userEmail={session.user.email}
             sources={data.sources}
             mediaEvents={data.mediaEvents}
