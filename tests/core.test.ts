@@ -80,5 +80,26 @@ test('parseWhoopCsvExport parses physiological_cycles.csv rows', () => {
   const rows = parseWhoopCsvExport(csv, 'user-1', 'src-1');
   assert.equal(rows.length, 6);
   assert.equal(rows[0].provider, 'whoop');
-  assert.equal(rows[0].recorded_date, '2026-12-10');
+  assert.equal(rows[0].recorded_date, '2026-12-11');
+});
+
+test('parseWhoopCsvExport dates cycles by wake day, skips blanks, and dedupes days', () => {
+  const csv = [
+    '\uFEFFCycle start time,Cycle end time,Cycle timezone,Recovery score %,Resting heart rate (bpm),Heart rate variability (ms),Day Strain,Sleep onset,Wake onset,Sleep performance %,Asleep duration (min)',
+    '2026-12-14 23:39:00,,UTC-08:00,82,50,72,3.5,2026-12-14 23:39:00,2026-12-15 07:21:00,87,434',
+    '2026-12-13 00:20:00,2026-12-14 23:39:00,UTC-08:00,57,54,65,16.0,2026-12-13 00:20:00,2026-12-13 07:50:00,90,428',
+    '2026-12-12 22:10:00,2026-12-13 00:20:00,UTC-08:00,,,,"1.2",,,,',
+    '2026-12-11 22:48:00,2026-12-12 22:10:00,UTC-08:00,,,,9.4,,,,',
+  ].join('\r\n');
+  const rows = parseWhoopCsvExport(csv, 'user-1', 'src-1');
+  const keys = rows.map((r) => `${r.recorded_date}|${r.metric_key}`);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.ok(rows.every((r) => r.value_num !== 0));
+  const rec = (day: string) => rows.find((r) => r.recorded_date === day && r.metric_key === 'recovery_score');
+  assert.equal(rec('2026-12-15')?.value_num, 82);
+  assert.equal(rec('2026-12-13')?.value_num, 57);
+  const strain12 = rows.filter((r) => r.recorded_date === '2026-12-12' && r.metric_key === 'strain_score');
+  assert.equal(strain12.length, 1);
+  assert.equal(strain12[0].value_num, 9.4);
+  assert.equal(rows.filter((r) => r.recorded_date === '2026-12-12').length, 1);
 });

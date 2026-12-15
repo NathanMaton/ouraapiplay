@@ -351,7 +351,7 @@ export default function HomePage() {
                 body: JSON.stringify({ csv }),
               });
               await loadAll();
-              return `Imported ${res.importedCount ?? 0} Whoop observations from CSV.`;
+              return `Imported ${res.importedDays ?? 0} days (${res.importedCount ?? 0} Whoop metrics) from CSV.`;
             }}
             onDisconnect={async (provider) => {
               await apiFetch(`/api/sources?provider=${encodeURIComponent(provider)}`, {

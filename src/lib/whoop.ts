@@ -327,6 +327,50 @@ export async function syncWhoopForUser(
   };
 }
 
+function splitCsvLine(line: string): string[] {
+  const cols: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      cols.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur.trim());
+  return cols;
+}
+
+/**
+ * The Whoop app shows a cycle (which starts at sleep onset) on the day you wake up.
+ * Use the wake onset date; without one, an evening cycle start belongs to the next day.
+ */
+function whoopCycleDay(cycleStart: string, wakeOnset: string | undefined): string | null {
+  const datePart = /^(\d{4}-\d{2}-\d{2})[ T](\d{2})/;
+  const wake = wakeOnset?.match(datePart);
+  if (wake) return wake[1];
+  const start = cycleStart.match(datePart);
+  if (!start) return /^\d{4}-\d{2}-\d{2}$/.test(cycleStart) ? cycleStart : null;
+  if (Number(start[2]) < 12) return start[1];
+  const next = new Date(`${start[1]}T00:00:00.000Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+}
+
 /**
  * Parse a Whoop physiological_cycles.csv export into normalized hl_observations rows.
  */
@@ -336,15 +380,17 @@ export function parseWhoopCsvExport(
   sourceId: string | null
 ): Array<Record<string, unknown>> {
   const lines = csvText
+    .replace(/^\uFEFF/, '')
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
   if (lines.length < 2) return [];
 
-  const headers = lines[0].split(',').map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
+  const headers = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
   const idx = (needle: string) => headers.findIndex((h) => h.includes(needle));
 
   const dateIdx = idx('cycle start');
+  const wakeIdx = idx('wake onset');
   const recIdx = idx('recovery score');
   const rhrIdx = idx('resting heart rate');
   const hrvIdx = idx('heart rate variability');
@@ -354,20 +400,22 @@ export function parseWhoopCsvExport(
 
   if (dateIdx < 0) return [];
 
-  const obs: Array<Record<string, unknown>> = [];
+  const byKey = new Map<string, Record<string, unknown>>();
   for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-    const rawDate = cols[dateIdx];
-    if (!rawDate || rawDate.length < 10) continue;
-    const day = rawDate.slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+    const cols = splitCsvLine(lines[i]);
+    const day = whoopCycleDay(cols[dateIdx] || '', wakeIdx >= 0 ? cols[wakeIdx] : undefined);
+    if (!day) continue;
     const ts = `${day}T08:00:00.000Z`;
 
     const addNum = (colIndex: number, domain: string, metricKey: string, unit: string) => {
       if (colIndex < 0) return;
-      const val = Number(cols[colIndex]);
+      const raw = cols[colIndex];
+      if (raw === undefined || raw === '') return;
+      const val = Number(raw);
       if (!Number.isFinite(val)) return;
-      obs.push({
+      const key = `${metricKey}|${ts}`;
+      if (byKey.has(key)) return;
+      byKey.set(key, {
         user_id: userId,
         source_id: sourceId,
         provider: 'whoop',
@@ -389,5 +437,5 @@ export function parseWhoopCsvExport(
     addNum(perfIdx, 'sleep', 'sleep_performance_pct', '%');
   }
 
-  return obs;
+  return Array.from(byKey.values());
 }
