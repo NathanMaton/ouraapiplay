@@ -9,6 +9,38 @@ export interface ClinicianReportOptions {
   includeExperiments: boolean;
   includeNotes: boolean;
   generatedAt?: string;
+  rawCpapUsageByDate?: Record<string, number>;
+}
+
+const CPAP_METRIC_KEYS = new Set([
+  'ahi_events_per_hr',
+  'usage_hours',
+  'leak_95_l_min',
+  'pressure_median_cmh2o',
+]);
+
+const WEARABLE_METRIC_KEYS = new Set([
+  'recovery_score',
+  'readiness_score',
+  'hrv_ms',
+  'sleep_duration_min',
+  'sleep_score',
+  'strain_score',
+]);
+
+function filterStatsForIncludedSections(
+  stats: DeepExperimentStats,
+  includeCpap: boolean,
+  includeWearables: boolean
+): DeepExperimentStats {
+  return {
+    ...stats,
+    metrics: stats.metrics.filter((m) => {
+      if (!includeCpap && CPAP_METRIC_KEYS.has(m.metric)) return false;
+      if (!includeWearables && WEARABLE_METRIC_KEYS.has(m.metric)) return false;
+      return true;
+    }),
+  };
 }
 
 export interface ClinicianCpapSummary {
@@ -113,7 +145,12 @@ export function buildClinicianReportSnapshot(
         d.cpap_leak_95 !== null ||
         d.cpap_pressure !== null
     );
-    const usages = cpapDays.map((d) => d.cpap_usage_hrs).filter((v): v is number => v !== null);
+    const usages = cpapDays
+      .map((d) => {
+        const raw = options.rawCpapUsageByDate?.[d.date];
+        return raw !== undefined ? raw : d.cpap_usage_hrs;
+      })
+      .filter((v): v is number => v !== null && v !== undefined);
     const ahis = cpapDays.map((d) => d.cpap_ahi).filter((v): v is number => v !== null);
     const leaks = cpapDays.map((d) => d.cpap_leak_95).filter((v): v is number => v !== null);
     const pressures = cpapDays.map((d) => d.cpap_pressure).filter((v): v is number => v !== null);
@@ -162,8 +199,14 @@ export function buildClinicianReportSnapshot(
     };
   }
 
+  const inWindowExperiments = experiments.filter((exp) => {
+    if (startCutoff && exp.ended_at && exp.ended_at < startCutoff) return false;
+    if (latestDate && exp.started_at > latestDate) return false;
+    return true;
+  });
+
   const expSummaries: ClinicianExperimentSummary[] = options.includeExperiments
-    ? experiments.slice(0, 10).map((exp) => ({
+    ? inWindowExperiments.slice(0, 10).map((exp) => ({
         id: exp.id,
         title: exp.title,
         status: exp.status,
@@ -171,8 +214,16 @@ export function buildClinicianReportSnapshot(
         endedAt: exp.ended_at,
         hypothesis: exp.hypothesis,
         protocol: exp.protocol,
-        sameDay: computeDeepExperimentStats(exp, sorted, logs, { lagDays: 0 }),
-        lag1: computeDeepExperimentStats(exp, sorted, logs, { lagDays: 1 }),
+        sameDay: filterStatsForIncludedSections(
+          computeDeepExperimentStats(exp, sorted, logs, { lagDays: 0 }),
+          options.includeCpap,
+          options.includeWearables
+        ),
+        lag1: filterStatsForIncludedSections(
+          computeDeepExperimentStats(exp, sorted, logs, { lagDays: 1 }),
+          options.includeCpap,
+          options.includeWearables
+        ),
       }))
     : [];
 

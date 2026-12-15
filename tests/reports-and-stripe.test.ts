@@ -100,6 +100,43 @@ test('buildClinicianReportSnapshot summarizes CPAP compliance, wearables, experi
   assert.equal(snap.wearables?.avgHrv, 56);
   assert.equal(snap.experiments.length, 1);
   assert.equal(snap.dailyRows.every((r) => r.note === undefined), true);
+
+  // Excluded sections must not leak into experiment metrics; 3h59m must not count as >=4h compliance;
+  // experiments ended before the report window must be excluded.
+  const oldExp: Experiment = {
+    ...exp,
+    id: 'exp-old',
+    title: 'Old finished trial',
+    status: 'completed',
+    started_at: '2026-09-01',
+    ended_at: '2026-09-15',
+  };
+  const filteredSnap = buildClinicianReportSnapshot(days, [exp, oldExp], logs, {
+    title: 'Wearables + Experiments Only',
+    windowDays: 14,
+    includeCpap: false,
+    includeWearables: true,
+    includeExperiments: true,
+    includeNotes: false,
+  });
+  assert.equal(filteredSnap.experiments.length, 1);
+  assert.equal(filteredSnap.experiments[0].sameDay.metrics.some((m) => m.metric === 'leak_95_l_min'), false);
+
+  const exactSnap = buildClinicianReportSnapshot(
+    [makeDay('2026-12-11', { cpap_usage_hrs: 4.0 })],
+    [],
+    [],
+    {
+      windowDays: 14,
+      includeCpap: true,
+      includeWearables: false,
+      includeExperiments: false,
+      includeNotes: false,
+      rawCpapUsageByDate: { '2026-12-11': 3.9833 },
+    }
+  );
+  assert.equal(exactSnap.cpap?.nightsOver4h, 0);
+  assert.equal(exactSnap.cpap?.compliance4hPct, 0);
 });
 
 test('Stripe helpers enforce test mode only and verify HMAC webhook signatures', () => {

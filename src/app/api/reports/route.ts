@@ -4,7 +4,23 @@ import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
 import { buildDailySummaries } from '@/lib/analytics';
 import { buildClinicianReportSnapshot } from '@/lib/clinician-report';
-import { getExperimentRecords } from '@/lib/experiment-records';
+import type { Experiment, ExperimentLog, HealthObservation } from '@/lib/types';
+
+const PAGE_SIZE = 1000;
+
+async function fetchAllRows<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < PAGE_SIZE) break;
+  }
+  return rows;
+}
 
 function isMissingTableError(err: { code?: string } | null | undefined): boolean {
   return Boolean(err && (err.code === '42P01' || err.code === 'PGRST205'));
@@ -79,24 +95,44 @@ export async function POST(req: NextRequest) {
         : null;
 
     const admin = getAdminSupabase();
-    const [obsQuery, logsQuery] = getExperimentRecords(admin, user.id);
-    const [obsRes, logsRes, expRes] = await Promise.all([
-      obsQuery,
-      logsQuery,
+    const [observations, logs, expRes] = await Promise.all([
+      fetchAllRows<HealthObservation>((from, to) =>
+        admin
+          .from('hl_observations')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('recorded_date', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to)
+      ),
+      fetchAllRows<ExperimentLog>((from, to) =>
+        admin
+          .from('hl_experiment_logs')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('log_date', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to)
+      ),
       admin
         .from('hl_experiments')
         .select('*')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false }),
     ]);
-    if (obsRes.error) throw obsRes.error;
-    if (logsRes.error) throw logsRes.error;
     if (expRes.error) throw expRes.error;
 
-    const observations = obsRes.data || [];
-    const logs = logsRes.data || [];
-    const experiments = expRes.data || [];
+    const experiments = (expRes.data || []) as Experiment[];
     const dailySummaries = buildDailySummaries(observations, logs);
+
+    const rawCpapUsageByDate: Record<string, number> = {};
+    for (const obs of observations) {
+      if (obs.provider === 'cpap' && obs.metric_key === 'usage_hours' && obs.value_num !== null) {
+        if (rawCpapUsageByDate[obs.recorded_date] === undefined) {
+          rawCpapUsageByDate[obs.recorded_date] = obs.value_num;
+        }
+      }
+    }
 
     const title = (body.title || `Clinician Report (${windowDays}d)`).trim().slice(0, 120);
     const snapshot = buildClinicianReportSnapshot(dailySummaries, experiments, logs, {
@@ -106,6 +142,7 @@ export async function POST(req: NextRequest) {
       includeWearables,
       includeExperiments,
       includeNotes,
+      rawCpapUsageByDate,
     });
 
     const token = crypto.randomBytes(24).toString('base64url');
