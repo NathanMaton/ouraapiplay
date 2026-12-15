@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encryptJson, decryptJson, signOAuthState, verifyOAuthState } from '../src/lib/crypto';
-import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar, hasWearableData } from '../src/lib/analytics';
+import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar, hasOuraData, hasWearableData, hasWhoopData } from '../src/lib/analytics';
 import { ouraTokenErrorMessage } from '../src/lib/oura';
 import { isCalendarDate, localDate } from '../src/lib/dates';
 import { buildLocalFallbackReply } from '../src/lib/coach-fallback';
 import { parseWhoopCsvExport } from '../src/lib/whoop';
+import { parseCoachMarkdown } from '../src/lib/coach-markdown';
 import type { Experiment, ExperimentLog, HealthObservation, HealthSource } from '../src/lib/types';
 
 test('encryptJson and decryptJson round-trip credentials safely', () => {
@@ -148,6 +149,25 @@ test('coach fallback uses seven recorded days and describes limits and demo prov
   assert.match(reply, /last 7 recorded days:\s+Energy: \*\*8\/10\*\*/);
 });
 
+test('coach Markdown parses headings, lists, and comparison tables', () => {
+  const blocks = parseCoachMarkdown([
+    '### Comparison', '', '- **Whoop**', '- Oura', '', '3. Check again', '',
+    '| Day | HRV |', '| --- | ---: |', '| Monday \\| Tuesday | 55 |', '', 'Not | a table',
+  ].join('\n'));
+  assert.deepEqual(blocks, [
+    { kind: 'heading', level: 3, text: 'Comparison' },
+    { kind: 'list', ordered: false, start: 1, items: ['**Whoop**', 'Oura'] },
+    { kind: 'list', ordered: true, start: 3, items: ['Check again'] },
+    { kind: 'table', header: ['Day', 'HRV'], rows: [['Monday | Tuesday', '55']] },
+    { kind: 'text', text: '\nNot | a table' },
+  ]);
+});
+
+test('coach Markdown ends tables before headings and lists containing pipes', () => {
+  const blocks = parseCoachMarkdown('| Day | HRV |\n| --- | --- |\n| Monday | 55 |\n### Whoop | Oura\n- One | Two');
+  assert.deepEqual(blocks.map((block) => block.kind), ['table', 'heading', 'list']);
+});
+
 test('parseWhoopCsvExport parses physiological_cycles.csv rows', () => {
   const csv = [
     'Cycle start time,Recovery score %,Resting heart rate (bpm),Heart rate variability (ms),Day Strain,Asleep duration (min),Sleep performance %',
@@ -276,6 +296,12 @@ test('hasWearableData ignores check-in-only days', () => {
   assert.equal(hasWearableData(checkinOnly), false);
   assert.equal(hasWearableData([{ ...checkinOnly[0], oura_readiness: 80 }]), true);
   assert.equal(hasWearableData([{ ...checkinOnly[0], oura_activity_score: 70 }]), true);
+  assert.equal(hasOuraData(checkinOnly), false);
+  assert.equal(hasWhoopData(checkinOnly), false);
+  assert.equal(hasOuraData([{ ...checkinOnly[0], whoop_recovery: 57 }]), false);
+  assert.equal(hasWhoopData([{ ...checkinOnly[0], whoop_recovery: 57 }]), true);
+  assert.equal(hasOuraData([{ ...checkinOnly[0], oura_readiness: 80 }]), true);
+  assert.equal(hasWhoopData([{ ...checkinOnly[0], oura_readiness: 80 }]), false);
 });
 
 test('ouraTokenErrorMessage gives a readable message without upstream JSON', () => {

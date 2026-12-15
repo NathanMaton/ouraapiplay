@@ -9,11 +9,23 @@ import type {
   MetricDelta,
 } from './types';
 
-export function hasWearableData(summaries: DailySummary[]): boolean {
+export function hasWhoopData(summaries: DailySummary[]): boolean {
   return summaries.some((d) =>
-    Object.entries(d).some(
-      ([key, value]) => (key.startsWith('whoop_') || key.startsWith('oura_') || key.startsWith('cpap_')) && value !== null
-    )
+    Object.entries(d).some(([key, value]) => key.startsWith('whoop_') && value !== null)
+  );
+}
+
+export function hasOuraData(summaries: DailySummary[]): boolean {
+  return summaries.some((d) =>
+    Object.entries(d).some(([key, value]) => key.startsWith('oura_') && value !== null)
+  );
+}
+
+export function hasWearableData(summaries: DailySummary[]): boolean {
+  return (
+    hasWhoopData(summaries) ||
+    hasOuraData(summaries) ||
+    summaries.some((d) => Object.entries(d).some(([key, value]) => key.startsWith('cpap_') && value !== null))
   );
 }
 
