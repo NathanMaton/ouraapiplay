@@ -13,6 +13,7 @@ import {
   Bar,
 } from 'recharts';
 import { Sparkles, CheckCircle2, Trash2, Zap, Heart, Moon, Flame, Activity } from 'lucide-react';
+import { getCoachCalendar } from '@/lib/analytics';
 import type { DailySummary, Experiment } from '@/lib/types';
 
 interface OverviewTabProps {
@@ -69,7 +70,7 @@ export function OverviewTab({
     setSavedToast(false);
     try {
       await onSaveCheckin({
-        log_date: new Date().toISOString().slice(0, 10),
+        log_date: getCoachCalendar(Intl.DateTimeFormat().resolvedOptions().timeZone).today,
         experiment_id: selectedExp || activeExperiments[0]?.id || null,
         adhered: selectedExp || activeExperiments[0] ? adhered : null,
         energy_level: energy,
