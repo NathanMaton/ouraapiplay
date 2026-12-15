@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { FlaskConical, Plus, Pause, Play, CheckCircle2, Trash2 } from 'lucide-react';
 import type { Experiment, ExperimentImpact } from '@/lib/types';
+import { getCoachCalendar } from '@/lib/analytics';
 
 interface ExperimentsTabProps {
   experiments: Experiment[];
@@ -38,7 +39,7 @@ export function ExperimentsTab({
   const [title, setTitle] = useState('');
   const [hypothesis, setHypothesis] = useState('');
   const [protocol, setProtocol] = useState('');
-  const [startedAt, setStartedAt] = useState(new Date().toISOString().slice(0, 10));
+  const [startedAt, setStartedAt] = useState(() => getCoachCalendar(Intl.DateTimeFormat().resolvedOptions().timeZone).today);
   const [targetMetrics, setTargetMetrics] = useState<string[]>([
     'energy_rating',
     'recovery_score',

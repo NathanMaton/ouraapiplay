@@ -151,8 +151,17 @@ export function computeExperimentImpact(
   logs: ExperimentLog[]
 ): ExperimentImpact {
   const expLogs = logs.filter((l) => l.experiment_id === experiment.id);
-  const adheredDates = new Set(expLogs.filter((l) => l.adhered === true).map((l) => l.log_date));
-  const nonAdheredDates = new Set(expLogs.filter((l) => l.adhered === false).map((l) => l.log_date));
+  const latestByDate = new Map<string, ExperimentLog>();
+  for (const log of expLogs) {
+    if (log.adhered === null) continue;
+    const latest = latestByDate.get(log.log_date);
+    if (!latest || Date.parse(log.created_at) > Date.parse(latest.created_at)) {
+      latestByDate.set(log.log_date, log);
+    }
+  }
+  const latestLogs = [...latestByDate.values()];
+  const adheredDates = new Set(latestLogs.filter((l) => l.adhered === true).map((l) => l.log_date));
+  const nonAdheredDates = new Set(latestLogs.filter((l) => l.adhered === false).map((l) => l.log_date));
 
   const endDate = experiment.ended_at || '9999-12-31';
 
@@ -161,12 +170,14 @@ export function computeExperimentImpact(
       ? dailySummaries.filter((d) => adheredDates.has(d.date))
       : (() => {
           const inWindow = dailySummaries.filter(
-            (d) => d.date >= experiment.started_at && d.date <= endDate
+            (d) => d.date >= experiment.started_at && d.date <= endDate && !nonAdheredDates.has(d.date)
           );
           return inWindow.length >= 2 ? inWindow : [];
         })();
 
+  const duringDates = new Set(duringRows.map((d) => d.date));
   const baselineRows = dailySummaries.filter((d) => {
+    if (duringDates.has(d.date)) return false;
     if (nonAdheredDates.size > 0 && adheredDates.size > 0) {
       return nonAdheredDates.has(d.date) || d.date < experiment.started_at;
     }
@@ -207,8 +218,31 @@ export function computeExperimentImpact(
     experimentId: experiment.id,
     adheredDays: adheredDates.size,
     loggedDays: expLogs.length,
+    baselineDays: baselineRows.length,
+    duringDays: duringRows.length,
     metrics,
   };
+}
+
+export function getCoachCalendar(timeZone: unknown, now = new Date()) {
+  let zone = 'UTC';
+  let today = now.toISOString().slice(0, 10);
+  if (typeof timeZone === 'string' && timeZone) {
+    try {
+      const formatter = new Intl.DateTimeFormat('en', {
+        timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+      });
+      const parts = formatter.formatToParts(now);
+      const part = (type: string) => parts.find((p) => p.type === type)?.value;
+      today = `${part('year')}-${part('month')}-${part('day')}`;
+      zone = formatter.resolvedOptions().timeZone;
+    } catch {
+      // Keep the UTC date for unsupported time zones.
+    }
+  }
+  const previous = new Date(`${today}T00:00:00Z`);
+  previous.setUTCDate(previous.getUTCDate() - 1);
+  return { today, yesterday: previous.toISOString().slice(0, 10), timeZone: zone };
 }
 
 export function buildAiContextSummary(
@@ -216,25 +250,31 @@ export function buildAiContextSummary(
   experiments: Experiment[],
   logs: ExperimentLog[],
   sources: HealthSource[],
-  mediaEvents: MediaEvent[]
+  mediaEvents: MediaEvent[],
+  calendar: ReturnType<typeof getCoachCalendar>,
+  observations: HealthObservation[]
 ): { text: string; stats: Record<string, unknown> } {
   const recent = dailySummaries.slice(-14);
   const lines: string[] = [];
 
-  lines.push('CONNECTED DATA SOURCES:');
+  const connected = sources.filter((s) => s.status === 'connected');
+  const sampleCount = observations.filter((o) => o.metadata?.sample === true).length;
+  lines.push(`CURRENT LOCAL DATE: ${calendar.today} (${calendar.timeZone}); yesterday: ${calendar.yesterday}.`);
+  lines.push(`OBSERVATION PROVENANCE: ${sampleCount} demo/sample and ${observations.length - sampleCount} non-demo observations. Non-demo observations may include manual entries.`);
+  lines.push(`CONNECTED DATA SOURCES: ${connected.length} connected, including ${connected.filter((s) => s.category === 'wearable' && s.auth_type !== 'import').length} live wearable sources.`);
   if (sources.length === 0) {
     lines.push('- None connected yet (user may be using manual check-ins or sample data).');
   } else {
     for (const s of sources) {
       lines.push(
-        `- ${s.display_name} (${s.provider}, ${s.category}): ${s.status}${
+        `- ${s.display_name} (${s.provider}, ${s.category}): ${s.auth_type === 'import' ? 'file import (not live)' : s.status}${
           s.last_synced_at ? `, last synced ${s.last_synced_at.slice(0, 16)}` : ''
         }`
       );
     }
   }
 
-  lines.push('\nRECENT DAILY HEALTH DATA (last 14 days, chronological):');
+  lines.push('\nRECENT DAILY HEALTH DATA (up to 14 recorded dates, chronological; daily aggregates, no intraday metric timestamps):');
   if (recent.length === 0) {
     lines.push('- No daily observations logged yet.');
   } else {
@@ -264,16 +304,17 @@ export function buildAiContextSummary(
       const impact = computeExperimentImpact(exp, dailySummaries, logs);
       const metricSummary = impact.metrics
         .map((m) => {
-          if (m.duringAvg === null) return `${m.label}: no data`;
+          const baseline = m.baselineAvg === null ? 'no data' : `${m.baselineAvg}${m.unit}`;
+          const during = m.duringAvg === null ? 'no data' : `${m.duringAvg}${m.unit}`;
           const deltaStr =
             m.delta !== null ? ` (${m.delta >= 0 ? '+' : ''}${m.delta}${m.unit} vs baseline)` : '';
-          return `${m.label}=${m.duringAvg}${m.unit}${deltaStr}`;
+          return `${m.label}: baseline=${baseline}, during=${during}${deltaStr}`;
         })
         .join(', ');
       lines.push(
         `- [${exp.status.toUpperCase()}] "${exp.title}" (started ${exp.started_at}${
           exp.ended_at ? `, ended ${exp.ended_at}` : ''
-        }): Hypothesis: ${exp.hypothesis || 'n/a'}. Protocol: ${exp.protocol || 'n/a'}. Impact: ${metricSummary}`
+        }): Hypothesis: ${exp.hypothesis || 'n/a'}. Protocol: ${exp.protocol || 'n/a'}. ${impact.loggedDays} log entries total, ${impact.adheredDays} distinct adhered dates; ${impact.baselineDays} baseline days and ${impact.duringDays} during days used for comparison. Use these Impact figures as authoritative: ${metricSummary}`
       );
     }
   }

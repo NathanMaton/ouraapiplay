@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encryptJson, decryptJson, signOAuthState, verifyOAuthState } from '../src/lib/crypto';
-import { buildDailySummaries, computeExperimentImpact } from '../src/lib/analytics';
+import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar } from '../src/lib/analytics';
 import { parseWhoopCsvExport } from '../src/lib/whoop';
-import type { Experiment, ExperimentLog, HealthObservation } from '../src/lib/types';
+import type { Experiment, ExperimentLog, HealthObservation, HealthSource } from '../src/lib/types';
 
 test('encryptJson and decryptJson round-trip credentials safely', () => {
   const secret = { access_token: 'tok_123', refresh_token: 'ref_456', auth_type: 'oauth2' };
@@ -70,6 +70,51 @@ test('buildDailySummaries and computeExperimentImpact calculate baseline vs duri
   assert.equal(energy?.delta, 3);
   assert.equal(rec?.delta, 20);
   assert.equal(hrv?.delta, 20);
+
+  const withUtcStart = computeExperimentImpact({ ...exp, started_at: '2026-12-06' }, daily, [
+    ...logs, { ...logs[1], id: 'l3', adhered: false },
+  ]);
+  assert.equal(withUtcStart.baselineDays, 1);
+  assert.equal(withUtcStart.duringDays, 1);
+  assert.equal(withUtcStart.metrics.find((m) => m.metric === 'energy_rating')?.baselineAvg, 6);
+
+  const skipped = computeExperimentImpact(exp, daily, [
+    { ...logs[1], id: 'l3', adhered: false, created_at: '2026-12-05T20:00:00Z' },
+    { ...logs[1], created_at: '2026-12-05T08:00:00Z' },
+    logs[0],
+  ]);
+  assert.equal(skipped.adheredDays, 0);
+  assert.equal(skipped.duringDays, 0);
+
+  const calendar = getCoachCalendar('America/Los_Angeles', new Date('2026-12-06T03:00:00Z'));
+  const { text } = buildAiContextSummary(daily, [exp], logs, [], [], calendar, [
+    { ...obs[0], metadata: { sample: true } },
+    obs[1],
+  ]);
+  assert.match(text, /2026-12-05 \(America\/Los_Angeles\); yesterday: 2026-12-04/);
+  assert.match(text, /1 demo\/sample and 1 non-demo/);
+  assert.match(text, /0 connected, including 0 live wearable sources/);
+  assert.match(text, /no intraday metric timestamps/);
+  assert.match(text, /2 log entries total, 1 distinct adhered dates; 1 baseline days and 1 during days/);
+  assert.match(text, /Whoop Recovery: baseline=60%, during=80% \(\+20% vs baseline\)/);
+});
+
+test('coach calendar defaults to UTC for invalid time zones and crosses month boundaries', () => {
+  assert.deepEqual(getCoachCalendar('invalid zone', new Date('2026-03-01T00:01:00Z')), {
+    today: '2026-03-01', yesterday: '2026-02-28', timeZone: 'UTC',
+  });
+});
+
+test('coach context distinguishes file imports from live wearables', () => {
+  const imported: HealthSource = {
+    id: 'import', user_id: 'u', provider: 'whoop', category: 'wearable', display_name: 'Whoop CSV',
+    status: 'connected', auth_type: 'import', external_user_id: null, config: {},
+    last_synced_at: null, last_error: null, created_at: '', updated_at: '',
+  };
+  const live: HealthSource = { ...imported, id: 'live', provider: 'oura', display_name: 'Oura', auth_type: 'oauth2' };
+  const { text } = buildAiContextSummary([], [], [], [imported, live], [], getCoachCalendar('UTC'), []);
+  assert.match(text, /2 connected, including 1 live wearable sources/);
+  assert.ok(text.includes('Whoop CSV (whoop, wearable): file import (not live)'));
 });
 
 test('parseWhoopCsvExport parses physiological_cycles.csv rows', () => {

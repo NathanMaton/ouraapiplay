@@ -264,7 +264,7 @@ export default function HomePage() {
               setMessages((prev) => [...prev, optimistic]);
               const res = await apiFetch('/api/chat', {
                 method: 'POST',
-                body: JSON.stringify({ message: text }),
+                body: JSON.stringify({ message: text, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
               });
               if (res.message) {
                 setMessages((prev) => [...prev, res.message]);
