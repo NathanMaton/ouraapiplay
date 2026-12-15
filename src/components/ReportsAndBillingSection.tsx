@@ -401,7 +401,8 @@ export default function ReportsAndBillingSection({
           </div>
 
           <div className="flex items-center gap-2">
-            {billing?.plan === 'pro' && billing?.hasCustomer ? (
+            {billing?.hasCustomer &&
+            ['active', 'trialing', 'past_due', 'unpaid', 'paused'].includes(billing.status) ? (
               <button
                 type="button"
                 onClick={handleOpenPortal}
