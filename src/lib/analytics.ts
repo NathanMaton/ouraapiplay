@@ -36,6 +36,20 @@ function oldestCheckinFirst(a: ExperimentLog, b: ExperimentLog): number {
   return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
 }
 
+export function summarizeDailyMetrics(days: DailySummary[]) {
+  return {
+    avgEnergy: avg(days.map((d) => d.energy_level)),
+    avgWhoopRecovery: avg(days.map((d) => d.whoop_recovery)),
+    avgOuraReadiness: avg(days.map((d) => d.oura_readiness)),
+    avgHrv: avg(days.map((d) => d.combined_hrv)),
+    avgSleepHrs: avg(days.map((d) => d.combined_sleep_hrs)),
+    avgCpapAhi: avg(days.map((d) => d.cpap_ahi)),
+    avgCpapUsageHrs: avg(days.map((d) => d.cpap_usage_hrs)),
+    avgCpapLeak95: avg(days.map((d) => d.cpap_leak_95)),
+    avgCpapPressure: avg(days.map((d) => d.cpap_pressure)),
+  };
+}
+
 export function buildDailySummaries(
   observations: HealthObservation[],
   logs: ExperimentLog[]
@@ -399,15 +413,7 @@ export function buildAiContextSummary(
     daysInContext: recent.length,
     activeExperiments: experiments.filter((e) => e.status === 'active').length,
     connectedSources: sources.filter((s) => s.status === 'connected').map((s) => s.provider),
-    avgEnergy: avg(recent.map((d) => d.energy_level)),
-    avgWhoopRecovery: avg(recent.map((d) => d.whoop_recovery)),
-    avgOuraReadiness: avg(recent.map((d) => d.oura_readiness)),
-    avgHrv: avg(recent.map((d) => d.combined_hrv)),
-    avgSleepHrs: avg(recent.map((d) => d.combined_sleep_hrs)),
-    avgCpapAhi: avg(recent.map((d) => d.cpap_ahi)),
-    avgCpapUsageHrs: avg(recent.map((d) => d.cpap_usage_hrs)),
-    avgCpapLeak95: avg(recent.map((d) => d.cpap_leak_95)),
-    avgCpapPressure: avg(recent.map((d) => d.cpap_pressure)),
+    ...summarizeDailyMetrics(recent),
   };
 
   return { text: lines.join('\n'), stats };
