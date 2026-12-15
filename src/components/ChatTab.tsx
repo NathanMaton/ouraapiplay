@@ -153,6 +153,9 @@ export function ChatTab({
                     : 'bg-[#0a0d12] border border-[#242e40] text-slate-200'
                 }`}
               >
+                {m.role === 'assistant' && m.context_snapshot?.usedFallback === true && (
+                  <div className="mb-2 text-xs font-semibold text-amber-300">Limited mode</div>
+                )}
                 {m.role === 'assistant' ? renderFormattedText(m.content) : m.content}
               </div>
               {m.role === 'user' && (
