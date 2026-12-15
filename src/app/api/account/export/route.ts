@@ -109,11 +109,12 @@ export async function GET(req: NextRequest) {
         scope === 'observations'
           ? `health-lab-observations-${dateStamp}.csv`
           : `health-lab-daily-${dateStamp}.csv`;
+      const bytes = encoder.encode(csv);
       const stream = new ReadableStream({
         start(controller) {
           const CHUNK = 64 * 1024;
-          for (let i = 0; i < csv.length; i += CHUNK) {
-            controller.enqueue(encoder.encode(csv.slice(i, i + CHUNK)));
+          for (let i = 0; i < bytes.byteLength; i += CHUNK) {
+            controller.enqueue(bytes.subarray(i, i + CHUNK));
           }
           controller.close();
         },
