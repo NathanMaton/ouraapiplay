@@ -12,7 +12,7 @@ const USER_TABLES = [
   'hl_sources',
 ] as const;
 
-const SHARED_TRACKER_TABLES = ['workouts', 'checks', 'weights'] as const;
+const SHARED_TRACKER_TABLES = ['session_notes', 'health_logs', 'weight_logs'] as const;
 
 async function hasSharedTrackerData(
   admin: ReturnType<typeof getAdminSupabase>,
@@ -21,10 +21,16 @@ async function hasSharedTrackerData(
   for (const table of SHARED_TRACKER_TABLES) {
     const { data, error } = await admin
       .from(table)
-      .select('id')
+      .select('user_id')
       .eq('user_id', userId)
       .limit(1);
-    if (!error && data && data.length > 0) {
+    if (error) {
+      // If the table simply doesn't exist in this Supabase project, ignore it;
+      // on any other error fail safe so we don't delete a shared auth login.
+      if (error.code === '42P01' || error.code === 'PGRST205') continue;
+      return true;
+    }
+    if (data && data.length > 0) {
       return true;
     }
   }
