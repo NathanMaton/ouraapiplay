@@ -429,8 +429,22 @@ export function AuthGate() {
         </section>
       </main>
 
-      <footer className="border-t border-[#242e40] py-6 text-center text-xs text-slate-500">
-        Health Lab · Personal CPAP, Wearable &amp; N-of-1 Experiment Hub
+      <footer className="border-t border-[#242e40] py-6 text-center text-xs text-slate-500 space-y-2">
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          <a href="/cpap-whoop-oura-dashboard" className="hover:text-slate-300">
+            CPAP + WHOOP/Oura Dashboard
+          </a>
+          <a href="/sleephq-alternative" className="hover:text-slate-300">
+            SleepHQ Alternative
+          </a>
+          <a href="/guava-alternative" className="hover:text-slate-300">
+            Guava Health Alternative
+          </a>
+          <a href="/gyroscope-alternative" className="hover:text-slate-300">
+            Gyroscope Alternative
+          </a>
+        </div>
+        <div>Health Lab · Personal CPAP, Wearable &amp; N-of-1 Experiment Hub</div>
       </footer>
     </div>
   );
