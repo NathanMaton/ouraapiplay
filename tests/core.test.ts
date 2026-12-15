@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encryptJson, decryptJson, signOAuthState, verifyOAuthState } from '../src/lib/crypto';
-import { buildDailySummaries, computeExperimentImpact } from '../src/lib/analytics';
+import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar } from '../src/lib/analytics';
 import { parseWhoopCsvExport } from '../src/lib/whoop';
 import type { Experiment, ExperimentLog, HealthObservation } from '../src/lib/types';
 
@@ -70,6 +70,24 @@ test('buildDailySummaries and computeExperimentImpact calculate baseline vs duri
   assert.equal(energy?.delta, 3);
   assert.equal(rec?.delta, 20);
   assert.equal(hrv?.delta, 20);
+
+  const calendar = getCoachCalendar('America/Los_Angeles', new Date('2026-12-06T03:00:00Z'));
+  const { text } = buildAiContextSummary(daily, [exp], logs, [], [], calendar, [
+    { ...obs[0], metadata: { sample: true } },
+    obs[1],
+  ]);
+  assert.match(text, /2026-12-05 \(America\/Los_Angeles\); yesterday: 2026-12-04/);
+  assert.match(text, /1 demo\/sample and 1 non-demo/);
+  assert.match(text, /0 connected, including 0 live wearable sources/);
+  assert.match(text, /no intraday metric timestamps/);
+  assert.match(text, /2 log entries total, 1 distinct adhered dates; 1 baseline days and 1 during days/);
+  assert.match(text, /Whoop Recovery: baseline=60%, during=80% \(\+20% vs baseline\)/);
+});
+
+test('coach calendar defaults to UTC for invalid time zones and crosses month boundaries', () => {
+  assert.deepEqual(getCoachCalendar('invalid zone', new Date('2026-03-01T00:01:00Z')), {
+    today: '2026-03-01', yesterday: '2026-02-28', timeZone: 'UTC',
+  });
 });
 
 test('parseWhoopCsvExport parses physiological_cycles.csv rows', () => {

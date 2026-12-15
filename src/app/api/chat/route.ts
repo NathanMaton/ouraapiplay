@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
-import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact } from '@/lib/analytics';
+import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar } from '@/lib/analytics';
 import type {
   DailySummary,
   Experiment,
@@ -115,7 +115,7 @@ export async function DELETE(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const { user } = await requireUser(req);
-    const body = (await req.json()) as { message?: string };
+    const body = (await req.json()) as { message?: string; timeZone?: string };
     const message = (body.message || '').trim();
     if (!message) {
       return NextResponse.json({ error: 'Message is required' }, { status: 400 });
@@ -169,7 +169,9 @@ export async function POST(req: NextRequest) {
       experiments,
       logs,
       sources,
-      mediaEvents
+      mediaEvents,
+      getCoachCalendar(body.timeZone),
+      observations
     );
 
     // Save user message first
@@ -180,13 +182,13 @@ export async function POST(req: NextRequest) {
       context_snapshot: stats,
     });
 
-    const systemPrompt = `You are Nathan's personal Health & Experiment Coach inside his Health Lab app.
-You have direct access to his synced Whoop, Oura, daily energy/focus check-ins, N=1 experiments, and passive workspace events below.
+    const systemPrompt = `You are the user's Health & Experiment Coach. Use only the health context below for claims about their records.
 Rules:
-- Be concise, grounded in his actual numbers and dates, and honest about small sample sizes (N=1).
-- Spot correlations between sleep, HRV, Whoop recovery/strain, Oura readiness, subjective energy, and experiment adherence.
-- When he asks about running an experiment, propose a concrete 7-14 day protocol with a clear hypothesis and 2-3 target metrics.
-- Never fabricate numbers that are not in the data below. If a source is not connected yet, mention it briefly.
+- Use the stated local dates for relative dates and the supplied impact figures for experiment comparisons; do not recalculate them from daily rows or prior replies.
+- Daily metrics cannot verify an intraday event. A dated note is a report, not an intraday measurement. Say when a timing, value, or metric is unavailable.
+- Distinguish observations and correlations from causes; acknowledge small samples and changes tested together.
+- Do not describe sample data as actual readings or assume data implies a live connection. Mention demo provenance when relevant and use the stated connection counts.
+- When asked to design an experiment, propose a 7-14 day protocol with a clear hypothesis and 2-3 target metrics unless the user requests a different design.
 
 ${contextText}`;
 

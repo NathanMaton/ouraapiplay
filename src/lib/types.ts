@@ -124,5 +124,7 @@ export interface ExperimentImpact {
   experimentId: string;
   adheredDays: number;
   loggedDays: number;
+  baselineDays: number;
+  duringDays: number;
   metrics: MetricDelta[];
 }
