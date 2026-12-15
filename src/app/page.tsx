@@ -12,6 +12,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { getBrowserSupabase } from '@/lib/supabase';
+import { getDashboardTab, setDashboardTab, type DashboardTab } from '@/lib/dashboard-tab';
 import type {
   ChatMessage,
   DailySummary,
@@ -25,8 +26,6 @@ import { OverviewTab } from '@/components/OverviewTab';
 import { ChatTab } from '@/components/ChatTab';
 import { ExperimentsTab } from '@/components/ExperimentsTab';
 import { SourcesTab } from '@/components/SourcesTab';
-
-type Tab = 'overview' | 'chat' | 'experiments' | 'sources';
 
 interface DashboardData {
   sources: HealthSource[];
@@ -45,28 +44,6 @@ interface DashboardData {
 export default function HomePage() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [tab, setTab] = useState<Tab>('overview');
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [banner, setBanner] = useState<string | null>(null);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const t = params.get('tab') as Tab | null;
-    if (t && ['overview', 'chat', 'experiments', 'sources'].includes(t)) {
-      setTab(t);
-    }
-    const connected = params.get('connected');
-    const err = params.get('error');
-    if (connected) {
-      setBanner(`Connected ${connected.toUpperCase()} and synced your recent health data.`);
-      window.history.replaceState({}, '', window.location.pathname);
-    } else if (err) {
-      setBanner(`Connection note: ${err}`);
-      window.history.replaceState({}, '', window.location.pathname);
-    }
-  }, []);
 
   useEffect(() => {
     const supabase = getBrowserSupabase();
@@ -80,6 +57,50 @@ export default function HomePage() {
     });
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  if (!authReady) {
+    return (
+      <div role="status" className="min-h-screen flex items-center justify-center bg-[#0a0d12] text-slate-400 text-sm">
+        Loading Health Lab...
+      </div>
+    );
+  }
+
+  return session ? <Dashboard key={session.user.id} session={session} /> : <AuthGate />;
+}
+
+function Dashboard({ session }: { session: Session }) {
+  const [tab, setTab] = useState(() => getDashboardTab(new URL(window.location.href)));
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [banner, setBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const connected = url.searchParams.get('connected');
+    const err = url.searchParams.get('error');
+    if (connected) {
+      setBanner(`Connected ${connected.toUpperCase()} and synced your recent health data.`);
+    } else if (err) {
+      setBanner(`Connection note: ${err}`);
+    }
+    if (connected || err) {
+      url.searchParams.delete('connected');
+      url.searchParams.delete('error');
+      window.history.replaceState(null, '', url);
+    }
+  }, []);
+
+  function goToTab(nextTab: DashboardTab) {
+    if (nextTab === tab) return;
+    const url = new URL(window.location.href);
+    setDashboardTab(url, nextTab);
+    window.history.replaceState(null, '', url);
+    setTab(nextTab);
+    window.scrollTo(0, 0);
+  }
 
   const apiFetch = useCallback(
     async (path: string, init?: RequestInit) => {
@@ -104,6 +125,7 @@ export default function HomePage() {
   const loadAll = useCallback(async () => {
     if (!session?.access_token) return;
     setLoading(true);
+    setLoadError(false);
     try {
       const [dash, chat] = await Promise.all([
         apiFetch('/api/dashboard'),
@@ -111,6 +133,8 @@ export default function HomePage() {
       ]);
       setData(dash);
       setMessages(chat.messages || []);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -122,77 +146,54 @@ export default function HomePage() {
     }
   }, [session?.access_token, loadAll]);
 
-  if (!authReady) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#0a0d12] text-slate-400 text-sm">
-        Loading Health Lab...
-      </div>
-    );
-  }
-
-  if (!session) {
-    return <AuthGate />;
-  }
-
-  const sources = data?.sources || [];
-  const dailySummaries = data?.dailySummaries || [];
-  const experiments = data?.experiments || [];
-  const impacts = data?.impacts || [];
-  const mediaEvents = data?.mediaEvents || [];
-  const oauthConfig = data?.oauthConfig || {
-    whoopOAuthEnabled: false,
-    ouraOAuthEnabled: false,
-    appUrl: typeof window !== 'undefined' ? window.location.origin : '',
-  };
-
   return (
     <div className="min-h-screen bg-[#0a0d12] text-slate-100">
       {/* Top Header */}
       <header className="sticky top-0 z-20 border-b border-[#242e40] bg-[#0a0d12]/90 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-15 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:flex-none">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
               <Activity className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0 lg:max-w-56">
               <div className="text-sm font-bold tracking-tight text-white">Health Lab</div>
-              <div className="text-[11px] text-slate-500">{session.user.email}</div>
+              <div className="truncate text-[11px] text-slate-500" title={session.user.email}>{session.user.email}</div>
             </div>
           </div>
 
-          <nav className="flex items-center gap-1 bg-[#11161f] p-1 rounded-xl border border-[#242e40]">
+          <nav aria-label="Health Lab" className="order-last grid w-full grid-cols-4 gap-1 bg-[#11161f] p-1 rounded-xl border border-[#242e40] lg:order-none lg:flex lg:w-auto">
             <NavBtn
               active={tab === 'overview'}
-              onClick={() => setTab('overview')}
+              onClick={() => goToTab('overview')}
               icon={<LayoutDashboard className="w-3.5 h-3.5" />}
               label="Overview"
             />
             <NavBtn
               active={tab === 'chat'}
-              onClick={() => setTab('chat')}
+              onClick={() => goToTab('chat')}
               icon={<MessageSquare className="w-3.5 h-3.5" />}
               label="Coach Chat"
             />
             <NavBtn
               active={tab === 'experiments'}
-              onClick={() => setTab('experiments')}
+              onClick={() => goToTab('experiments')}
               icon={<FlaskConical className="w-3.5 h-3.5" />}
               label="Experiments"
             />
             <NavBtn
               active={tab === 'sources'}
-              onClick={() => setTab('sources')}
+              onClick={() => goToTab('sources')}
               icon={<Plug className="w-3.5 h-3.5" />}
               label="Sources"
             />
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={loadAll}
               disabled={loading}
-              className="p-2 rounded-xl bg-[#11161f] hover:bg-[#171e2b] border border-[#242e40] text-slate-300"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#11161f] hover:bg-[#171e2b] border border-[#242e40] text-slate-300 lg:h-9 lg:w-9"
               title="Refresh data"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -200,7 +201,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => getBrowserSupabase().auth.signOut()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#11161f] hover:bg-[#171e2b] border border-[#242e40] text-xs text-slate-300"
+              className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-xl bg-[#11161f] hover:bg-[#171e2b] border border-[#242e40] text-xs text-slate-300 lg:min-h-9"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sign out
@@ -212,7 +213,7 @@ export default function HomePage() {
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
         {banner && (
           <div className="rounded-xl bg-emerald-950/60 border border-emerald-500/40 px-4 py-2.5 text-xs text-emerald-200 flex items-center justify-between">
-            <span>{banner}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{banner}</span>
             <button
               type="button"
               onClick={() => setBanner(null)}
@@ -223,11 +224,26 @@ export default function HomePage() {
           </div>
         )}
 
-        {tab === 'overview' && (
+        {loadError && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-2 text-sm text-rose-200">
+            <span role="alert">Couldn’t load your Health Lab data. Check your connection and try again.</span>
+            <button type="button" onClick={loadAll} className="min-h-11 rounded-lg bg-rose-500/20 px-3 font-medium">
+              Try again
+            </button>
+          </div>
+        )}
+
+        {!data && !loadError && (
+          <div role="status" className="rounded-xl border border-[#242e40] bg-[#11161f] px-4 py-6 text-sm text-slate-300">
+            Loading your Health Lab data...
+          </div>
+        )}
+
+        {data && tab === 'overview' && (
           <OverviewTab
-            dailySummaries={dailySummaries}
-            experiments={experiments}
-            hasSampleData={Boolean(data?.hasSampleData)}
+            dailySummaries={data.dailySummaries}
+            experiments={data.experiments}
+            hasSampleData={data.hasSampleData}
             onSaveCheckin={async (payload) => {
               await apiFetch('/api/checkins', { method: 'POST', body: JSON.stringify(payload) });
               await loadAll();
@@ -240,16 +256,16 @@ export default function HomePage() {
               await apiFetch('/api/sample-data', { method: 'DELETE' });
               await loadAll();
             }}
-            onGoToSources={() => setTab('sources')}
+            onGoToSources={() => goToTab('sources')}
           />
         )}
 
-        {tab === 'chat' && (
+        {data && tab === 'chat' && (
           <ChatTab
             messages={messages}
-            daysCount={dailySummaries.length}
-            activeExpCount={experiments.filter((e) => e.status === 'active').length}
-            connectedProviders={sources
+            daysCount={data.dailySummaries.length}
+            activeExpCount={data.experiments.filter((e) => e.status === 'active').length}
+            connectedProviders={data.sources
               .filter((s) => s.status === 'connected')
               .map((s) => s.display_name)}
             onSendMessage={async (text) => {
@@ -279,10 +295,10 @@ export default function HomePage() {
           />
         )}
 
-        {tab === 'experiments' && (
+        {data && tab === 'experiments' && (
           <ExperimentsTab
-            experiments={experiments}
-            impacts={impacts}
+            experiments={data.experiments}
+            impacts={data.impacts}
             onCreate={async (payload) => {
               await apiFetch('/api/experiments', {
                 method: 'POST',
@@ -306,11 +322,11 @@ export default function HomePage() {
           />
         )}
 
-        {tab === 'sources' && (
+        {data && tab === 'sources' && (
           <SourcesTab
-            sources={sources}
-            mediaEvents={mediaEvents}
-            oauthConfig={oauthConfig}
+            sources={data.sources}
+            mediaEvents={data.mediaEvents}
+            oauthConfig={data.oauthConfig}
             onConnectOuraToken={async (token) => {
               const res = await apiFetch('/api/integrations/oura/connect', {
                 method: 'POST',
@@ -411,7 +427,8 @@ function NavBtn({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+      aria-current={active ? 'page' : undefined}
+      className={`inline-flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[11px] font-medium transition sm:text-xs lg:min-h-0 lg:flex-row lg:gap-1.5 lg:px-3 lg:py-1.5 ${
         active ? 'bg-[#171e2b] text-white' : 'text-slate-400 hover:text-slate-200'
       }`}
     >
