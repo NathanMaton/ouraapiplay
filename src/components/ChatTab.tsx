@@ -20,6 +20,30 @@ const STARTER_PROMPTS = [
   'Suggest a 7-day experiment to improve afternoon energy and focus.',
 ];
 
+function renderFormattedText(text: string) {
+  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return tokens.map((tok, i) => {
+    if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
+      return (
+        <strong key={i} className="font-semibold text-white">
+          {tok.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (tok.startsWith('`') && tok.endsWith('`') && tok.length > 2) {
+      return (
+        <code
+          key={i}
+          className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 text-xs font-mono"
+        >
+          {tok.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={i}>{tok}</span>;
+  });
+}
+
 export function ChatTab({
   messages,
   daysCount,
@@ -126,7 +150,7 @@ export function ChatTab({
                     : 'bg-[#0a0d12] border border-[#242e40] text-slate-200'
                 }`}
               >
-                {m.content}
+                {m.role === 'assistant' ? renderFormattedText(m.content) : m.content}
               </div>
               {m.role === 'user' && (
                 <div className="w-7 h-7 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 shrink-0 mt-0.5">
