@@ -200,6 +200,29 @@ test('unlinked readings still support date-window comparison before any adherenc
   assert.equal(impact.metrics[0].sampleDays, 2);
 });
 
+test('experiment ratings come from the latest linked check-in rather than a later standalone entry', () => {
+  const logs = [
+    { ...checkin(1, 3, null), focus_level: 4 },
+    { ...checkin(2, 4, true), focus_level: 2 },
+    { ...checkin(2, 5, false, 19), focus_level: 6 },
+    { ...checkin(2, 1, null, 20), focus_level: 1 },
+    { ...checkin(3, 8, true), focus_level: 9 },
+    { ...checkin(3, 2, null, 20), focus_level: 2 },
+  ];
+  const daily = buildDailySummaries([], logs);
+  assert.deepEqual(daily.map((day) => [day.energy_level, day.focus_level]), [[3, 4], [1, 1], [2, 2]]);
+  const impact = computeExperimentImpact(
+    { ...trial, target_metrics: ['energy_rating', 'focus_rating'] },
+    daily,
+    logs
+  );
+  assert.equal(impact.adheredDays, 1);
+  assert.deepEqual(
+    impact.metrics.map(({ duringAvg, baselineAvg, delta }) => [duringAvg, baselineAvg, delta]),
+    [[8, 4, 4], [9, 5, 4]]
+  );
+});
+
 test('check-in dates must be real dates and default to the user’s calendar day', () => {
   assert.equal(isCalendarDate('2024-02-29'), true);
   assert.equal(isCalendarDate('2026-02-29'), false);

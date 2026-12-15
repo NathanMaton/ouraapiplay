@@ -145,10 +145,10 @@ export function buildDailySummaries(
 
 const METRIC_EXTRACTORS: Record<
   string,
-  { label: string; unit: string; get: (d: DailySummary) => number | null }
+  { label: string; unit: string; get: (d: DailySummary, checkin?: ExperimentLog) => number | null }
 > = {
-  energy_rating: { label: 'Energy', unit: '/10', get: (d) => d.energy_level },
-  focus_rating: { label: 'Focus', unit: '/10', get: (d) => d.focus_level },
+  energy_rating: { label: 'Energy', unit: '/10', get: (d, log) => log ? log.energy_level : d.energy_level },
+  focus_rating: { label: 'Focus', unit: '/10', get: (d, log) => log ? log.focus_level : d.focus_level },
   recovery_score: { label: 'Whoop Recovery', unit: '%', get: (d) => d.whoop_recovery },
   readiness_score: { label: 'Oura Readiness', unit: '/100', get: (d) => d.oura_readiness },
   hrv_ms: { label: 'HRV', unit: 'ms', get: (d) => d.combined_hrv },
@@ -192,8 +192,9 @@ export function computeExperimentImpact(
       unit: '',
       get: () => null,
     };
-    const duringVals = duringRows.map(def.get);
-    const baselineVals = baselineRows.map(def.get);
+    const getValue = (day: DailySummary) => def.get(day, checkinsByDate.get(day.date));
+    const duringVals = duringRows.map(getValue);
+    const baselineVals = baselineRows.map(getValue);
     const duringMean = mean(duringVals);
     const baselineMean = mean(baselineVals);
     const delta =
