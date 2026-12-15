@@ -309,6 +309,7 @@ export function buildAiContextSummary(
       ['Sleep', 'h', (d) => d.combined_sleep_hrs],
       ['Whoop strain', '', (d) => d.whoop_strain],
       ['Energy', '/10', (d) => d.energy_level],
+      ['Focus', '/10', (d) => d.focus_level],
     ];
     const rangeLines: string[] = [];
     for (const [label, unit, get] of ranges) {
