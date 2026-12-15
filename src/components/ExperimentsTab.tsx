@@ -26,6 +26,8 @@ const METRIC_OPTIONS = [
   { key: 'readiness_score', label: 'Oura Readiness' },
   { key: 'hrv_ms', label: 'HRV (ms)' },
   { key: 'sleep_duration_min', label: 'Sleep (hrs)' },
+  { key: 'ahi_events_per_hr', label: 'CPAP AHI (/h)' },
+  { key: 'usage_hours', label: 'CPAP Usage (hrs)' },
 ];
 
 export function ExperimentsTab({

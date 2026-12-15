@@ -39,6 +39,9 @@ export function buildLocalFallbackReply(
     ['Oura readiness', stats.avgOuraReadiness, '/100'],
     ['HRV', stats.avgHrv, ' ms'],
     ['Sleep', stats.avgSleepHrs, ' hrs'],
+    ['CPAP AHI', stats.avgCpapAhi, '/h'],
+    ['CPAP use', stats.avgCpapUsageHrs, ' hrs'],
+    ['CPAP leak (95%)', stats.avgCpapLeak95, ' L/min'],
   ];
   const summary = metrics.filter(([, value]) => value !== null)
     .map(([label, value, unit]) => `${label}: **${value}${unit}**`).join(' · ');

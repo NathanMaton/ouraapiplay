@@ -11,8 +11,10 @@ import {
   CartesianGrid,
   BarChart,
   Bar,
+  ComposedChart,
+  ReferenceLine,
 } from 'recharts';
-import { Sparkles, CheckCircle2, Trash2, Zap, Heart, Moon, Flame, Activity } from 'lucide-react';
+import { Sparkles, CheckCircle2, Trash2, Zap, Heart, Moon, Flame, Activity, Wind } from 'lucide-react';
 import { localDate } from '@/lib/dates';
 import { hasOuraData, hasWearableData, hasWhoopData } from '@/lib/analytics';
 import type { HealthTrackerDay } from '@/lib/health-tracker';
@@ -80,6 +82,13 @@ export function OverviewTab({
         : showOura
           ? 'From Oura'
           : 'From your connected wearable';
+
+  const cpapDays = visible.filter((d) => d.cpap_usage_hrs !== null || d.cpap_ahi !== null);
+  const latestCpap = cpapDays[cpapDays.length - 1] || null;
+  const cpapAvg = (get: (d: DailySummary) => number | null) => {
+    const vals = cpapDays.map(get).filter((v): v is number => v !== null);
+    return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : null;
+  };
 
   const chartData = visible.map((d) => ({
     ...d,
@@ -156,7 +165,7 @@ export function OverviewTab({
       ) : hasSampleData ? (
         <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
           <span className="text-amber-200">
-            Sample Whoop &amp; Oura data is currently loaded so you can explore the dashboard. Clear it anytime once your live wearables are connected.
+            Sample Whoop, Oura &amp; CPAP data is currently loaded so you can explore the dashboard. Clear it anytime once your live wearables are connected.
           </span>
           <button
             type="button"
@@ -338,6 +347,72 @@ export function OverviewTab({
               )}
             </div>
           </div>
+
+          {cpapDays.length > 0 && (
+            <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-white">CPAP Therapy vs Wearable Sleep</h3>
+                  <p className="text-xs text-slate-400">
+                    ResMed mask-on hours next to Whoop/Oura sleep, with AHI (events/h). Nights are dated by the wake-up morning.
+                  </p>
+                </div>
+                <Wind className="w-4 h-4 text-teal-300 shrink-0" />
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <CpapStat label="AHI" value={latestCpap?.cpap_ahi} unit="/h" avg={cpapAvg((d) => d.cpap_ahi)} />
+                <CpapStat label="Usage" value={latestCpap?.cpap_usage_hrs} unit=" h" avg={cpapAvg((d) => d.cpap_usage_hrs)} />
+                <CpapStat label="Mask leak (95%)" value={latestCpap?.cpap_leak_95} unit=" L/min" avg={cpapAvg((d) => d.cpap_leak_95)} />
+                <CpapStat label="Pressure (median)" value={latestCpap?.cpap_pressure} unit=" cmH2O" avg={cpapAvg((d) => d.cpap_pressure)} />
+              </div>
+              <div className="h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                    <XAxis dataKey="shortDate" stroke="#64748b" fontSize={11} />
+                    <YAxis yAxisId="hrs" domain={[0, 10]} stroke="#64748b" fontSize={11} />
+                    <YAxis yAxisId="ahi" orientation="right" domain={[0, 'auto']} stroke="#64748b" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0f172a',
+                        borderColor: '#334155',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <ReferenceLine yAxisId="ahi" y={5} stroke="#f43f5e" strokeDasharray="2 4" />
+                    <Bar yAxisId="hrs" dataKey="cpap_usage_hrs" name="CPAP usage (hrs)" fill="#2dd4bf" radius={[4, 4, 0, 0]} />
+                    <Bar yAxisId="hrs" dataKey="combined_sleep_hrs" name="Whoop/Oura sleep (hrs)" fill="#818cf8" radius={[4, 4, 0, 0]} />
+                    <Line yAxisId="ahi" type="monotone" dataKey="cpap_ahi" name="AHI (events/h)" stroke="#fb923c" strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="h-40">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                    <XAxis dataKey="shortDate" stroke="#64748b" fontSize={11} />
+                    <YAxis yAxisId="leak" domain={[0, 'auto']} stroke="#64748b" fontSize={11} />
+                    <YAxis yAxisId="press" orientation="right" domain={[0, 20]} stroke="#64748b" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0f172a',
+                        borderColor: '#334155',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <ReferenceLine yAxisId="leak" y={24} stroke="#f43f5e" strokeDasharray="2 4" />
+                    <Line yAxisId="leak" type="monotone" dataKey="cpap_leak_95" name="Mask leak 95% (L/min)" stroke="#94a3b8" strokeWidth={2} dot={{ r: 2 }} connectNulls />
+                    <Line yAxisId="press" type="monotone" dataKey="cpap_pressure" name="Median pressure (cmH2O)" stroke="#a78bfa" strokeWidth={2} dot={{ r: 2 }} connectNulls />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Dashed red lines: AHI 5/h and ResMed&apos;s 24 L/min leak guide. Machine estimates, not a diagnosis.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Daily Energy & Experiment Check-in */}
@@ -499,6 +574,28 @@ function SliderField({
         onChange={(e) => onChange(Number(e.target.value))}
         className={`w-full ${color}`}
       />
+    </div>
+  );
+}
+
+function CpapStat({
+  label,
+  value,
+  unit,
+  avg,
+}: {
+  label: string;
+  value: number | null | undefined;
+  unit: string;
+  avg: number | null;
+}) {
+  return (
+    <div className="rounded-xl bg-[#0a0d12] border border-[#242e40] px-3 py-2.5">
+      <div className="text-[11px] text-slate-400">{label}</div>
+      <div className="text-lg font-semibold text-teal-200">
+        {value !== null && value !== undefined ? `${value}${unit}` : '—'}
+      </div>
+      <div className="text-[10px] text-slate-500">{avg !== null ? `avg ${avg}${unit}` : 'no data'}</div>
     </div>
   );
 }

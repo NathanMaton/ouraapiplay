@@ -404,6 +404,14 @@ function Dashboard({ session }: { session: Session }) {
               await loadAll();
               return `Imported ${res.importedDays ?? 0} days (${res.importedCount ?? 0} Whoop metrics) from CSV.`;
             }}
+            onImportCpapFile={async (file) => {
+              const res = await apiFetch('/api/integrations/cpap/import', {
+                method: 'POST',
+                body: JSON.stringify(file),
+              });
+              await loadAll();
+              return `Imported ${res.importedNights ?? 0} CPAP nights (${res.firstNight} to ${res.lastNight}) from ${res.formatLabel}.`;
+            }}
             onDisconnect={async (provider) => {
               await apiFetch(`/api/sources?provider=${encodeURIComponent(provider)}`, {
                 method: 'DELETE',

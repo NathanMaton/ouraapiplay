@@ -22,7 +22,11 @@ export function hasOuraData(summaries: DailySummary[]): boolean {
 }
 
 export function hasWearableData(summaries: DailySummary[]): boolean {
-  return hasWhoopData(summaries) || hasOuraData(summaries);
+  return (
+    hasWhoopData(summaries) ||
+    hasOuraData(summaries) ||
+    summaries.some((d) => Object.entries(d).some(([key, value]) => key.startsWith('cpap_') && value !== null))
+  );
 }
 
 function mean(nums: Array<number | null | undefined>): number | null {
@@ -51,6 +55,10 @@ export function summarizeDailyMetrics(days: DailySummary[]) {
     avgOuraReadiness: avg(days.map((d) => d.oura_readiness)),
     avgHrv: avg(days.map((d) => d.combined_hrv)),
     avgSleepHrs: avg(days.map((d) => d.combined_sleep_hrs)),
+    avgCpapAhi: avg(days.map((d) => d.cpap_ahi)),
+    avgCpapUsageHrs: avg(days.map((d) => d.cpap_usage_hrs)),
+    avgCpapLeak95: avg(days.map((d) => d.cpap_leak_95)),
+    avgCpapPressure: avg(days.map((d) => d.cpap_pressure)),
   };
 }
 
@@ -84,6 +92,11 @@ export function buildDailySummaries(
         combined_sleep_hrs: null,
         camera_posture: null,
         camera_desk_min: null,
+        cpap_ahi: null,
+        cpap_usage_hrs: null,
+        cpap_leak_95: null,
+        cpap_pressure: null,
+        cpap_pressure_95: null,
         note: null,
       };
       byDate.set(date, row);
@@ -147,6 +160,21 @@ export function buildDailySummaries(
       case 'camera:desk_presence_min':
         row.camera_desk_min = Math.round(obs.value_num);
         break;
+      case 'cpap:ahi_events_per_hr':
+        row.cpap_ahi = Math.round(obs.value_num * 10) / 10;
+        break;
+      case 'cpap:usage_hours':
+        row.cpap_usage_hrs = Math.round(obs.value_num * 10) / 10;
+        break;
+      case 'cpap:leak_95_l_min':
+        row.cpap_leak_95 = Math.round(obs.value_num * 10) / 10;
+        break;
+      case 'cpap:pressure_median_cmh2o':
+        row.cpap_pressure = Math.round(obs.value_num * 10) / 10;
+        break;
+      case 'cpap:pressure_95_cmh2o':
+        row.cpap_pressure_95 = Math.round(obs.value_num * 10) / 10;
+        break;
       default:
         break;
     }
@@ -181,6 +209,8 @@ const METRIC_EXTRACTORS: Record<
   sleep_duration_min: { label: 'Sleep', unit: 'hrs', get: (d) => d.combined_sleep_hrs },
   sleep_score: { label: 'Oura Sleep', unit: '/100', get: (d) => d.oura_sleep_score },
   strain_score: { label: 'Whoop Strain', unit: '', get: (d) => d.whoop_strain },
+  ahi_events_per_hr: { label: 'CPAP AHI', unit: '/h', get: (d) => d.cpap_ahi },
+  usage_hours: { label: 'CPAP Usage', unit: 'h', get: (d) => d.cpap_usage_hrs },
 };
 
 export function computeExperimentImpact(
@@ -314,6 +344,10 @@ export function buildAiContextSummary(
       if (d.whoop_strain !== null) parts.push(`Strain=${d.whoop_strain}`);
       if (d.energy_level !== null) parts.push(`Energy=${d.energy_level}/10`);
       if (d.focus_level !== null) parts.push(`Focus=${d.focus_level}/10`);
+      if (d.cpap_usage_hrs !== null) parts.push(`CPAPUse=${d.cpap_usage_hrs}h`);
+      if (d.cpap_ahi !== null) parts.push(`CPAP_AHI=${d.cpap_ahi}/h`);
+      if (d.cpap_leak_95 !== null) parts.push(`CPAPLeak95=${d.cpap_leak_95}L/min`);
+      if (d.cpap_pressure !== null) parts.push(`CPAPPressure=${d.cpap_pressure}cmH2O`);
       if (d.camera_posture !== null) parts.push(`Posture=${d.camera_posture}`);
       if (d.note) parts.push(`Note="${d.note}"`);
       lines.push(`- ${parts.join(' | ')}`);
@@ -328,6 +362,10 @@ export function buildAiContextSummary(
       ['Whoop strain', '', (d) => d.whoop_strain],
       ['Energy', '/10', (d) => d.energy_level],
       ['Focus', '/10', (d) => d.focus_level],
+      ['CPAP AHI', ' events/h', (d) => d.cpap_ahi],
+      ['CPAP usage', 'h', (d) => d.cpap_usage_hrs],
+      ['CPAP mask leak (95th pct)', ' L/min', (d) => d.cpap_leak_95],
+      ['CPAP median pressure', ' cmH2O', (d) => d.cpap_pressure],
     ];
     const rangeLines: string[] = [];
     for (const [label, unit, get] of ranges) {
@@ -345,6 +383,12 @@ export function buildAiContextSummary(
       lines.push('\nRANGES OVER THESE DATES (authoritative highs, lows and averages):');
       lines.push(...rangeLines);
     }
+  }
+
+  if (recent.some((d) => d.cpap_usage_hrs !== null || d.cpap_ahi !== null)) {
+    lines.push(
+      '\nCPAP NOTES: CPAP nights are dated by the wake-up morning, the same date as that night\'s Whoop/Oura sleep. AHI is the machine-estimated apnea-hypopnea index (events/h); usage is mask-on hours; leak is the 95th percentile leak in L/min (ResMed treats under 24 L/min as a good seal); pressure is median mask pressure. myAir imports carry no pressure.'
+    );
   }
 
   lines.push('\nEXPERIMENTS:');

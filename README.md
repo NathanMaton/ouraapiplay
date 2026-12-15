@@ -6,6 +6,7 @@ Personal health data hub that unites **Whoop**, **Oura Ring**, **daily energy ch
 
 ## Features
 - **Whoop API v2 Integration**: OAuth 2.0 (with `offline` refresh), direct access token connect, and `physiological_cycles.csv` export import (Recovery %, HRV, Resting HR, Strain, Sleep).
+- **ResMed CPAP Import**: nightly AHI, usage hours, mask leak and pressure from the machine's SD card (`STR.edf`), an OSCAR Summary CSV, or myAir (sleep-records JSON or a nightly CSV; myAir has no pressure). Nights are dated by the wake-up morning so they line up with Whoop/Oura sleep.
 - **Oura API v2 Integration**: Instant Personal Access Token connect + OAuth 2.0 support (Readiness, Sleep Score, Activity Score, HRV, Resting HR, Sleep duration).
 - **Unified Extensible Data Model (`supabase/migrations/001_health_lab_schema.sql`)**:
   - `hl_sources` & server-only AES-256-GCM encrypted `hl_source_credentials`
