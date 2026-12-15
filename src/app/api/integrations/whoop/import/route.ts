@@ -53,6 +53,19 @@ export async function POST(req: NextRequest) {
     if (sourceErr) throw sourceErr;
 
     const rows = parsed.map((r) => ({ ...r, source_id: source?.id ?? null }));
+    const days = Array.from(new Set(parsed.map((r) => r.recorded_date as string))).sort();
+
+    // A re-upload replaces earlier CSV rows for the same date range (older imports dated cycles differently).
+    const { error: clearErr } = await admin
+      .from('hl_observations')
+      .delete()
+      .eq('user_id', user.id)
+      .eq('provider', 'whoop')
+      .contains('metadata', { imported_via: 'csv' })
+      .gte('recorded_date', days[0])
+      .lte('recorded_date', days[days.length - 1]);
+    if (clearErr) throw clearErr;
+
     const { error: upsertErr } = await admin
       .from('hl_observations')
       .upsert(rows, { onConflict: 'user_id,provider,metric_key,observed_at' });
@@ -64,8 +77,7 @@ export async function POST(req: NextRequest) {
       throw upsertErr;
     }
 
-    const days = new Set(parsed.map((r) => r.recorded_date as string));
-    return NextResponse.json({ ok: true, importedCount: rows.length, importedDays: days.size });
+    return NextResponse.json({ ok: true, importedCount: rows.length, importedDays: days.length });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
