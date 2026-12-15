@@ -21,10 +21,14 @@ export async function saveCpapNights(
   const now = new Date().toISOString();
   const { data: existing } = await admin
     .from('hl_sources')
-    .select('config, auth_type')
+    .select('config, auth_type, status')
     .eq('user_id', userId)
     .eq('provider', 'cpap')
     .maybeSingle();
+  // Disconnect deletes the myAir credentials, so a later upload must not bring the sync flag back.
+  const wasConnected = existing ? existing.status !== 'disconnected' : false;
+  const priorConfig: Record<string, unknown> = { ...(existing?.config ?? {}) };
+  if (!wasConnected) delete priorConfig.myair_sync;
   const { data: source, error: sourceErr } = await admin
     .from('hl_sources')
     .upsert(
@@ -34,8 +38,8 @@ export async function saveCpapNights(
         category: 'sleep_therapy',
         display_name: 'ResMed CPAP',
         status: 'connected',
-        auth_type: opts.authType ?? existing?.auth_type ?? 'import',
-        config: { ...(existing?.config ?? {}), brand: 'ResMed', last_import_format: parsed.format, ...opts.config },
+        auth_type: opts.authType ?? (wasConnected ? existing?.auth_type : null) ?? 'import',
+        config: { ...priorConfig, brand: 'ResMed', last_import_format: parsed.format, ...opts.config },
         last_synced_at: now,
         last_error: null,
         updated_at: now,
@@ -48,16 +52,16 @@ export async function saveCpapNights(
 
   const rows = cpapNightsToObservations(parsed, userId, source.id);
 
-  // Real nights replace the demo CPAP rows entirely, so demo-only metrics (e.g. pressure) never mix in.
-  const { error: clearErr } = await admin
-    .from('hl_observations')
-    .delete()
-    .eq('user_id', userId)
-    .eq('provider', 'cpap')
-    .eq('metadata->>sample', 'true');
-  if (clearErr) throw clearErr;
-
   if (rows.length > 0) {
+    // Real nights replace the demo CPAP rows entirely, so demo-only metrics (e.g. pressure) never mix in.
+    const { error: clearErr } = await admin
+      .from('hl_observations')
+      .delete()
+      .eq('user_id', userId)
+      .eq('provider', 'cpap')
+      .eq('metadata->>sample', 'true');
+    if (clearErr) throw clearErr;
+
     const { error: upsertErr } = await admin
       .from('hl_observations')
       .upsert(rows, { onConflict: 'user_id,provider,metric_key,observed_at' });
