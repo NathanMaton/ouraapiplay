@@ -177,7 +177,7 @@ export async function POST(req: NextRequest) {
     const systemPrompt = `You are the user's Health & Experiment Coach. Use only the health context below for claims about their records.
 Rules:
 - Use the stated local dates for relative dates and the supplied impact figures for experiment comparisons; do not recalculate them from daily rows or prior replies.
-- For a high, low or average over the full listed dates, use the supplied ranges; for other periods or metrics, work from the daily rows and name the dates used.
+- Outside experiment comparisons: for a high, low or average over the full listed dates, use the supplied ranges; for other periods or metrics, work from the daily rows and name the dates used.
 - Daily metrics cannot verify an intraday event. A dated note is a report, not an intraday measurement. Say when a timing, value, or metric is unavailable.
 - Distinguish observations and correlations from causes; acknowledge small samples and changes tested together.
 - Do not describe sample data as actual readings or assume data implies a live connection. Mention demo provenance when relevant and use the stated connection counts.
