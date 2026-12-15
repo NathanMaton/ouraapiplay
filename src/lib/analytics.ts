@@ -156,10 +156,15 @@ export function computeExperimentImpact(
 
   const endDate = experiment.ended_at || '9999-12-31';
 
-  const duringRows = dailySummaries.filter((d) => {
-    if (adheredDates.size > 0) return adheredDates.has(d.date);
-    return d.date >= experiment.started_at && d.date <= endDate;
-  });
+  const duringRows =
+    adheredDates.size > 0
+      ? dailySummaries.filter((d) => adheredDates.has(d.date))
+      : (() => {
+          const inWindow = dailySummaries.filter(
+            (d) => d.date >= experiment.started_at && d.date <= endDate
+          );
+          return inWindow.length >= 2 ? inWindow : [];
+        })();
 
   const baselineRows = dailySummaries.filter((d) => {
     if (nonAdheredDates.size > 0 && adheredDates.size > 0) {
