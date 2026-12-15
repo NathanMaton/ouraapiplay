@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
+import { getExperimentRecords } from '@/lib/experiment-records';
 import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar } from '@/lib/analytics';
 import type {
   DailySummary,
@@ -123,25 +124,16 @@ export async function POST(req: NextRequest) {
 
     const admin = getAdminSupabase();
 
+    const [observationsQuery, logsQuery] = getExperimentRecords(admin, user.id);
     const [sourcesRes, obsRes, expsRes, logsRes, mediaRes, historyRes] = await Promise.all([
       admin.from('hl_sources').select('*').eq('user_id', user.id),
-      admin
-        .from('hl_observations')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('recorded_date', { ascending: false })
-        .limit(800),
+      observationsQuery,
       admin
         .from('hl_experiments')
         .select('*')
         .eq('user_id', user.id)
         .order('started_at', { ascending: false }),
-      admin
-        .from('hl_experiment_logs')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('log_date', { ascending: false })
-        .limit(120),
+      logsQuery,
       admin
         .from('hl_media_events')
         .select('*')
