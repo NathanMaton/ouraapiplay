@@ -51,6 +51,15 @@ export async function POST(req: NextRequest) {
       .single();
     if (sourceErr) throw sourceErr;
 
+    // Real nights replace the demo CPAP rows entirely, so demo-only metrics (e.g. pressure) never mix in.
+    const { error: clearErr } = await admin
+      .from('hl_observations')
+      .delete()
+      .eq('user_id', user.id)
+      .eq('provider', 'cpap')
+      .eq('metadata->>sample', 'true');
+    if (clearErr) throw clearErr;
+
     const rows = cpapNightsToObservations(parsed, user.id, source?.id ?? null);
     const { error: upsertErr } = await admin
       .from('hl_observations')
