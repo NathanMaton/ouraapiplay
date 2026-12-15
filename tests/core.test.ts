@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { AuthApiError, GoTrueClient } from '@supabase/supabase-js';
 import { encryptJson, decryptJson, signOAuthState, verifyOAuthState } from '../src/lib/crypto';
 import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar, hasOuraData, hasWearableData, hasWhoopData } from '../src/lib/analytics';
 import { ouraTokenErrorMessage } from '../src/lib/oura';
@@ -7,6 +8,7 @@ import { isCalendarDate, localDate } from '../src/lib/dates';
 import { buildLocalFallbackReply } from '../src/lib/coach-fallback';
 import { parseWhoopCsvExport } from '../src/lib/whoop';
 import { parseCoachMarkdown } from '../src/lib/coach-markdown';
+import { withSignupErrors } from '../src/lib/signup-fetch';
 import type { Experiment, ExperimentLog, HealthObservation, HealthSource } from '../src/lib/types';
 
 test('encryptJson and decryptJson round-trip credentials safely', () => {
@@ -166,6 +168,37 @@ test('coach Markdown parses headings, lists, and comparison tables', () => {
 test('coach Markdown ends tables before headings and lists containing pipes', () => {
   const blocks = parseCoachMarkdown('| Day | HRV |\n| --- | --- |\n| Monday | 55 |\n### Whoop | Oura\n- One | Two');
   assert.deepEqual(blocks.map((block) => block.kind), ['table', 'heading', 'list']);
+});
+
+test('Supabase signup preserves confirmation errors from JSON 500 responses', async () => {
+  const url = 'https://health-lab.example';
+  const auth = new GoTrueClient({
+    url: url + '/auth/v1', persistSession: false, autoRefreshToken: false, skipAutoInitialize: true,
+    fetch: withSignupErrors(url, async () => Response.json({
+      error_code: 'unexpected_failure', msg: 'Error sending confirmation email',
+    }, { status: 500 })),
+  });
+  const { error } = await auth.signUp({ email: 'tester@example.com', password: 'example-password' });
+  assert.equal(error?.message, 'Error sending confirmation email');
+  assert.equal(error?.status, 500);
+});
+
+test('Supabase signup keeps normal AuthApiError messages and provides a fallback for non-JSON errors', async () => {
+  const url = 'https://health-lab.example';
+  const responses = [
+    Response.json({ msg: 'Password is too short' }, { status: 400 }),
+    new Response('<html>Unavailable</html>', { status: 502 }),
+  ];
+  const auth = new GoTrueClient({
+    url: url + '/auth/v1', persistSession: false, autoRefreshToken: false, skipAutoInitialize: true,
+    fetch: withSignupErrors(url, async () => responses.shift()!),
+  });
+  const credentials = { email: 'tester@example.com', password: 'example-password' };
+  const { error: validation } = await auth.signUp(credentials);
+  assert.ok(validation instanceof AuthApiError);
+  assert.equal(validation.message, 'Password is too short');
+  const { error: gateway } = await auth.signUp(credentials);
+  assert.equal(gateway?.message, 'Could not create your account. Please try again.');
 });
 
 test('parseWhoopCsvExport parses physiological_cycles.csv rows', () => {

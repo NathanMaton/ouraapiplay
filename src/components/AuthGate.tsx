@@ -51,8 +51,9 @@ export function AuthGate() {
             emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
           },
         });
-        if (err) throw err;
-        if (!data.session) {
+        if (err) {
+          setError(err.message);
+        } else if (!data.session) {
           setNotice('Check your email for a confirmation link, then sign in.');
         }
       }
