@@ -64,6 +64,8 @@ interface SourcesTabProps {
   onSyncWhoop: () => Promise<string>;
   onImportWhoopCsv: (csv: string) => Promise<string>;
   onImportCpapFile: (file: CpapUpload) => Promise<string>;
+  onConnectMyAir: (email: string, password: string) => Promise<string>;
+  onSyncMyAir: () => Promise<string>;
   onDisconnect: (provider: string) => Promise<void>;
   onSendTestCameraEvent: () => Promise<string>;
 }
@@ -80,6 +82,8 @@ export function SourcesTab({
   onSyncWhoop,
   onImportWhoopCsv,
   onImportCpapFile,
+  onConnectMyAir,
+  onSyncMyAir,
   onDisconnect,
   onSendTestCameraEvent,
 }: SourcesTabProps) {
@@ -91,6 +95,10 @@ export function SourcesTab({
 
   const [ouraToken, setOuraToken] = useState('');
   const [whoopToken, setWhoopToken] = useState('');
+  const [myairEmail, setMyairEmail] = useState('');
+  const [myairPassword, setMyairPassword] = useState('');
+  const myairSync = cpap?.status === 'connected' && cpap?.config?.myair_sync === true;
+  const myairAccount = typeof cpap?.config?.myair_email === 'string' ? cpap.config.myair_email : null;
   const [busy, setBusy] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -443,9 +451,71 @@ export function SourcesTab({
           </div>
         )}
 
+        <div className="rounded-xl bg-[#0a0d12] border border-teal-500/30 p-3.5 space-y-2.5">
+          <span className="text-xs font-semibold text-white">Automatic myAir sync (no uploads)</span>
+          {myairSync ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="text-slate-400">
+                Signed in as <span className="text-slate-200">{myairAccount}</span>. New nights sync every morning.
+                {cpap?.last_error && <span className="block text-rose-300">Last sync failed: {cpap.last_error}</span>}
+              </span>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => run('myair-sync', onSyncMyAir)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 text-xs font-medium disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3 h-3 ${busy === 'myair-sync' ? 'animate-spin' : ''}`} /> Sync now
+              </button>
+            </div>
+          ) : (
+            <>
+              <p className="text-[11px] text-slate-400">
+                Sign in with your myAir login once. Health Lab encrypts it (AES-256-GCM), imports your recent nights, then pulls new ones every morning. This uses myAir&apos;s private web API (North America accounts), which ResMed could change; the uploads below still work if it breaks. myAir gives AHI, usage, leak and score, not pressure.
+              </p>
+              <form
+                className="flex flex-col sm:flex-row gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!myairEmail.trim() || !myairPassword) return;
+                  run('myair-connect', async () => {
+                    const msg = await onConnectMyAir(myairEmail.trim(), myairPassword);
+                    setMyairPassword('');
+                    return msg;
+                  });
+                }}
+              >
+                <input
+                  type="email"
+                  autoComplete="username"
+                  value={myairEmail}
+                  onChange={(e) => setMyairEmail(e.target.value)}
+                  placeholder="myAir email"
+                  className="flex-1 rounded-lg bg-[#11161f] border border-[#242e40] px-3 py-1.5 text-xs text-white placeholder:text-slate-500"
+                />
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={myairPassword}
+                  onChange={(e) => setMyairPassword(e.target.value)}
+                  placeholder="myAir password"
+                  className="flex-1 rounded-lg bg-[#11161f] border border-[#242e40] px-3 py-1.5 text-xs text-white placeholder:text-slate-500"
+                />
+                <button
+                  type="submit"
+                  disabled={busy !== null || !myairEmail.trim() || !myairPassword}
+                  className="px-3 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-semibold disabled:opacity-50"
+                >
+                  {busy === 'myair-connect' ? 'Connecting...' : 'Connect myAir'}
+                </button>
+              </form>
+            </>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 space-y-2.5">
-            <span className="text-xs font-semibold text-white">1. myAir app data</span>
+            <span className="text-xs font-semibold text-white">1. myAir file upload (backup)</span>
             <p className="text-[11px] text-slate-400">
               myAir has no download button, so import its nightly records: the sleep records JSON that{' '}
               <span className="text-slate-300">myair.resmed.com</span> loads (save the GetPatientSleepRecords response from your browser&apos;s developer tools), or a CSV with Date, Usage hours, Events per hour (AHI) and Leak (L/min) columns. myAir does not report pressure; use the SD card for that.
