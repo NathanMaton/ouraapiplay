@@ -6,6 +6,7 @@ import { ouraTokenErrorMessage } from '../src/lib/oura';
 import { isCalendarDate, localDate } from '../src/lib/dates';
 import { buildLocalFallbackReply } from '../src/lib/coach-fallback';
 import { parseWhoopCsvExport } from '../src/lib/whoop';
+import { parseCoachMarkdown } from '../src/lib/coach-markdown';
 import type { Experiment, ExperimentLog, HealthObservation, HealthSource } from '../src/lib/types';
 
 test('encryptJson and decryptJson round-trip credentials safely', () => {
@@ -146,6 +147,25 @@ test('coach fallback uses seven recorded days and describes limits and demo prov
   assert.match(mixed, /both demo and non-demo/);
   assert.ok(mixed.includes('**Demo** (includes demo experiment logs)'));
   assert.match(reply, /last 7 recorded days:\s+Energy: \*\*8\/10\*\*/);
+});
+
+test('coach Markdown parses headings, lists, and comparison tables', () => {
+  const blocks = parseCoachMarkdown([
+    '### Comparison', '', '- **Whoop**', '- Oura', '', '3. Check again', '',
+    '| Day | HRV |', '| --- | ---: |', '| Monday \\| Tuesday | 55 |', '', 'Not | a table',
+  ].join('\n'));
+  assert.deepEqual(blocks, [
+    { kind: 'heading', level: 3, text: 'Comparison' },
+    { kind: 'list', ordered: false, start: 1, items: ['**Whoop**', 'Oura'] },
+    { kind: 'list', ordered: true, start: 3, items: ['Check again'] },
+    { kind: 'table', header: ['Day', 'HRV'], rows: [['Monday | Tuesday', '55']] },
+    { kind: 'text', text: '\nNot | a table' },
+  ]);
+});
+
+test('coach Markdown ends tables before headings and lists containing pipes', () => {
+  const blocks = parseCoachMarkdown('| Day | HRV |\n| --- | --- |\n| Monday | 55 |\n### Whoop | Oura\n- One | Two');
+  assert.deepEqual(blocks.map((block) => block.kind), ['table', 'heading', 'list']);
 });
 
 test('parseWhoopCsvExport parses physiological_cycles.csv rows', () => {

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Send, Trash2, Sparkles, Bot, User } from 'lucide-react';
+import { parseCoachMarkdown } from '@/lib/coach-markdown';
 import type { ChatMessage } from '@/lib/types';
 
 interface ChatTabProps {
@@ -43,6 +44,38 @@ function renderFormattedText(text: string) {
       );
     }
     return <span key={i}>{tok}</span>;
+  });
+}
+
+function renderCoachMarkdown(text: string) {
+  return parseCoachMarkdown(text).map((block, i) => {
+    if (block.kind === 'heading') {
+      const Heading = (['h3', 'h4', 'h5', 'h6'] as const)[Math.min(block.level - 1, 3)];
+      return <Heading key={i} className="font-semibold text-white">{renderFormattedText(block.text)}</Heading>;
+    }
+    if (block.kind === 'list') {
+      const items = block.items.map((item, j) => <li key={j}>{renderFormattedText(item)}</li>);
+      return block.ordered
+        ? <ol key={i} start={block.start} className="list-decimal pl-5">{items}</ol>
+        : <ul key={i} className="list-disc pl-5">{items}</ul>;
+    }
+    if (block.kind === 'table') {
+      return (
+        <div key={i} className="overflow-x-auto">
+          <table className="border-collapse text-left text-sm">
+            <thead><tr>{block.header.map((cell, j) => (
+              <th key={j} scope="col" className="border border-[#242e40] px-2 py-1">{renderFormattedText(cell)}</th>
+            ))}</tr></thead>
+            <tbody>{block.rows.map((row, j) => (
+              <tr key={j}>{row.map((cell, k) => (
+                <td key={k} className="border border-[#242e40] px-2 py-1">{renderFormattedText(cell)}</td>
+              ))}</tr>
+            ))}</tbody>
+          </table>
+        </div>
+      );
+    }
+    return <div key={i} className="whitespace-pre-wrap">{renderFormattedText(block.text.trim())}</div>;
   });
 }
 
@@ -156,7 +189,7 @@ export function ChatTab({
                 {m.role === 'assistant' && m.context_snapshot?.usedFallback === true && (
                   <div className="mb-2 text-xs font-semibold text-amber-300">Limited mode</div>
                 )}
-                {m.role === 'assistant' ? renderFormattedText(m.content) : m.content}
+                {m.role === 'assistant' ? <div className="space-y-2 whitespace-normal">{renderCoachMarkdown(m.content)}</div> : m.content}
               </div>
               {m.role === 'user' && (
                 <div className="w-7 h-7 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 shrink-0 mt-0.5">
