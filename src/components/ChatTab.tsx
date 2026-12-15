@@ -55,10 +55,13 @@ export function ChatTab({
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const messagesRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const container = messagesRef.current;
+    if (container && (messages.length || sending)) {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    }
   }, [messages.length, sending]);
 
   async function submitText(text: string) {
@@ -104,10 +107,10 @@ export function ChatTab({
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-4">
+      <div ref={messagesRef} className="min-h-0 flex-1 overflow-y-auto p-5 space-y-4">
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center max-w-lg mx-auto space-y-5">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <div className="min-h-full flex flex-col items-center justify-center text-center max-w-lg mx-auto space-y-5">
+            <div className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
               <Bot className="w-5 h-5" />
             </div>
             <div className="space-y-1.5">
@@ -168,7 +171,6 @@ export function ChatTab({
             Analyzing your biometrics &amp; experiments...
           </div>
         )}
-        <div ref={endRef} />
       </div>
 
       {/* Composer */}
@@ -186,12 +188,12 @@ export function ChatTab({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask about your energy, recovery, HRV, or an experiment..."
-            className="flex-1 rounded-xl bg-[#0a0d12] border border-[#242e40] px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+            className="min-w-0 flex-1 rounded-xl bg-[#0a0d12] border border-[#242e40] px-4 py-2.5 text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
           />
           <button
             type="submit"
             disabled={sending || !input.trim()}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition disabled:opacity-50"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition disabled:opacity-50"
           >
             <Send className="w-4 h-4" />
             Send
