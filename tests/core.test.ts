@@ -163,6 +163,11 @@ test('coach Markdown parses headings, lists, and comparison tables', () => {
   ]);
 });
 
+test('coach Markdown ends tables before headings and lists containing pipes', () => {
+  const blocks = parseCoachMarkdown('| Day | HRV |\n| --- | --- |\n| Monday | 55 |\n### Whoop | Oura\n- One | Two');
+  assert.deepEqual(blocks.map((block) => block.kind), ['table', 'heading', 'list']);
+});
+
 test('parseWhoopCsvExport parses physiological_cycles.csv rows', () => {
   const csv = [
     'Cycle start time,Recovery score %,Resting heart rate (bpm),Heart rate variability (ms),Day Strain,Asleep duration (min),Sleep performance %',

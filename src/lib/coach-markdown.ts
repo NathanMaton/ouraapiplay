@@ -55,7 +55,7 @@ export function parseCoachMarkdown(text: string): CoachMarkdownBlock[] {
       if (header.length === delimiter.length && delimiter.every((cell) => /^:?-{3,}:?$/.test(cell))) {
         const rows = [];
         i++;
-        while (i < lines.length && lines[i].includes('|')) {
+        while (i < lines.length && lines[i].trimStart().startsWith('|')) {
           const cells = tableCells(lines[i++]);
           rows.push(header.map((_, column) => cells[column] ?? ''));
         }
