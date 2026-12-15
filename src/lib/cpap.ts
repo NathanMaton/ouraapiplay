@@ -174,7 +174,11 @@ export function parseCpapCsv(csvText: string): CpapImportResult {
     const cells = splitCsvLine(line, delimiter);
     const nightOf = parseCalendarDate(cells[dateIdx] || '', dayFirst);
     if (!nightOf) continue;
-    const cell = (i: number) => (i >= 0 ? cells[i] ?? '' : '');
+    // Semicolon or tab files come from decimal-comma locales, so every comma there is a decimal point.
+    const cell = (i: number) => {
+      const v = i >= 0 ? cells[i] ?? '' : '';
+      return delimiter === ',' ? v : v.replace(/\s/g, '').replace(',', '.');
+    };
     nights.push({
       nightOf,
       usageHours: usageIdx >= 0 ? parseUsageHours(cell(usageIdx), usageInMinutes) : null,

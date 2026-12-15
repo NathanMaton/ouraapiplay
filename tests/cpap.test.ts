@@ -105,6 +105,12 @@ test('parseCpapCsv keeps thousands separators in usage minutes', () => {
   assert.equal(result.nights[0].usageHours, 17);
 });
 
+test('parseCpapCsv reads three-place decimal commas in semicolon files', () => {
+  const result = parseCpapCsv('Date;Usage (min);AHI\n2026-12-10;"1 020";2,125');
+  assert.equal(result.nights[0].ahi, 2.125);
+  assert.equal(result.nights[0].usageHours, 17);
+});
+
 test('parseCpapCsv skips rows with impossible dates', () => {
   const result = parseCpapCsv('Date,Total Time,AHI\n2026-13-01,07:00:00,2.0\n2026-12-10,07:00:00,2.0');
   assert.deepEqual(result.nights.map((n) => n.nightOf), ['2026-12-10']);
