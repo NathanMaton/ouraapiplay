@@ -250,13 +250,13 @@ export function buildAiContextSummary(
   const sampleCount = observations.filter((o) => o.metadata?.sample === true).length;
   lines.push(`CURRENT LOCAL DATE: ${calendar.today} (${calendar.timeZone}); yesterday: ${calendar.yesterday}.`);
   lines.push(`OBSERVATION PROVENANCE: ${sampleCount} demo/sample and ${observations.length - sampleCount} non-demo observations. Non-demo observations may include manual entries.`);
-  lines.push(`CONNECTED DATA SOURCES: ${connected.length} connected, including ${connected.filter((s) => s.provider === 'whoop' || s.provider === 'oura').length} live wearable sources.`);
+  lines.push(`CONNECTED DATA SOURCES: ${connected.length} connected, including ${connected.filter((s) => s.category === 'wearable' && s.auth_type !== 'import').length} live wearable sources.`);
   if (sources.length === 0) {
     lines.push('- None connected yet (user may be using manual check-ins or sample data).');
   } else {
     for (const s of sources) {
       lines.push(
-        `- ${s.display_name} (${s.provider}, ${s.category}): ${s.status}${
+        `- ${s.display_name} (${s.provider}, ${s.category}): ${s.auth_type === 'import' ? 'file import (not live)' : s.status}${
           s.last_synced_at ? `, last synced ${s.last_synced_at.slice(0, 16)}` : ''
         }`
       );

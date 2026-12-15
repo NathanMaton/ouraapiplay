@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { encryptJson, decryptJson, signOAuthState, verifyOAuthState } from '../src/lib/crypto';
 import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar } from '../src/lib/analytics';
 import { parseWhoopCsvExport } from '../src/lib/whoop';
-import type { Experiment, ExperimentLog, HealthObservation } from '../src/lib/types';
+import type { Experiment, ExperimentLog, HealthObservation, HealthSource } from '../src/lib/types';
 
 test('encryptJson and decryptJson round-trip credentials safely', () => {
   const secret = { access_token: 'tok_123', refresh_token: 'ref_456', auth_type: 'oauth2' };
@@ -88,6 +88,18 @@ test('coach calendar defaults to UTC for invalid time zones and crosses month bo
   assert.deepEqual(getCoachCalendar('invalid zone', new Date('2026-03-01T00:01:00Z')), {
     today: '2026-03-01', yesterday: '2026-02-28', timeZone: 'UTC',
   });
+});
+
+test('coach context distinguishes file imports from live wearables', () => {
+  const imported: HealthSource = {
+    id: 'import', user_id: 'u', provider: 'whoop', category: 'wearable', display_name: 'Whoop CSV',
+    status: 'connected', auth_type: 'import', external_user_id: null, config: {},
+    last_synced_at: null, last_error: null, created_at: '', updated_at: '',
+  };
+  const live: HealthSource = { ...imported, id: 'live', provider: 'oura', display_name: 'Oura', auth_type: 'oauth2' };
+  const { text } = buildAiContextSummary([], [], [], [imported, live], [], getCoachCalendar('UTC'), []);
+  assert.match(text, /2 connected, including 1 live wearable sources/);
+  assert.ok(text.includes('Whoop CSV (whoop, wearable): file import (not live)'));
 });
 
 test('parseWhoopCsvExport parses physiological_cycles.csv rows', () => {
