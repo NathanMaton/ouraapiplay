@@ -47,7 +47,7 @@ export function OverviewTab({
   const [energy, setEnergy] = useState(7);
   const [focus, setFocus] = useState(7);
   const [mood, setMood] = useState(7);
-  const [logDate, setLogDate] = useState(localDate);
+  const [selectedLogDate, setSelectedLogDate] = useState<string | null>(null);
   const [selectedExp, setSelectedExp] = useState('');
   const [adhered, setAdhered] = useState<boolean | null>(null);
   const [note, setNote] = useState('');
@@ -56,9 +56,11 @@ export function OverviewTab({
   const [checkinError, setCheckinError] = useState<string | null>(null);
   const [sampleBusy, setSampleBusy] = useState(false);
 
-  const activeExperiments = experiments.filter(
-    (e) => e.status === 'active' && e.started_at <= logDate
-  );
+  const today = localDate();
+  const logDate = selectedLogDate ?? today;
+  const activeExperimentsForDate = (date: string) =>
+    experiments.filter((exp) => exp.status === 'active' && exp.started_at <= date);
+  const activeExperiments = activeExperimentsForDate(logDate);
   const experimentId = activeExperiments.some((e) => e.id === selectedExp) ? selectedExp : null;
 
   const visible = dailySummaries.slice(-range);
@@ -72,15 +74,18 @@ export function OverviewTab({
 
   async function handleCheckinSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (experimentId && adhered === null) return;
+    const checkinDate = selectedLogDate ?? localDate();
+    const linkedExperimentId = activeExperimentsForDate(checkinDate).some((exp) => exp.id === selectedExp)
+      ? selectedExp : null;
+    if (linkedExperimentId && adhered === null) return;
     setSaving(true);
     setSavedToast(false);
     setCheckinError(null);
     try {
       await onSaveCheckin({
-        log_date: logDate,
-        experiment_id: experimentId,
-        adhered: experimentId ? adhered : null,
+        log_date: checkinDate,
+        experiment_id: linkedExperimentId,
+        adhered: linkedExperimentId ? adhered : null,
         energy_level: energy,
         focus_level: focus,
         mood_level: mood,
@@ -324,10 +329,10 @@ export function OverviewTab({
                 id="checkin-date"
                 type="date"
                 required
-                max={localDate()}
+                max={today}
                 value={logDate}
                 onChange={(e) => {
-                  setLogDate(e.target.value);
+                  setSelectedLogDate(e.target.value);
                   setAdhered(null);
                 }}
                 className="w-full rounded-xl bg-[#0a0d12] border border-[#242e40] px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
