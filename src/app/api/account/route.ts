@@ -12,6 +12,8 @@ const USER_TABLES = [
   'hl_sources',
 ] as const;
 
+const OPTIONAL_USER_TABLES = ['hl_shared_reports', 'hl_subscriptions'] as const;
+
 const SHARED_TRACKER_TABLES = ['session_notes', 'health_logs', 'weight_logs'] as const;
 
 async function hasSharedTrackerData(
@@ -56,6 +58,18 @@ export async function DELETE(req: NextRequest) {
     for (const table of USER_TABLES) {
       const { error } = await admin.from(table).delete().eq('user_id', user.id);
       if (error) {
+        return NextResponse.json(
+          {
+            error: `Failed to delete data from ${table}: ${error.message}. Please retry to complete account deletion.`,
+          },
+          { status: 500 }
+        );
+      }
+    }
+
+    for (const table of OPTIONAL_USER_TABLES) {
+      const { error } = await admin.from(table).delete().eq('user_id', user.id);
+      if (error && error.code !== '42P01' && error.code !== 'PGRST205') {
         return NextResponse.json(
           {
             error: `Failed to delete data from ${table}: ${error.message}. Please retry to complete account deletion.`,

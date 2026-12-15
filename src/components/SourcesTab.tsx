@@ -17,6 +17,7 @@ import {
   Wind,
 } from 'lucide-react';
 import type { HealthSource, MediaEvent } from '@/lib/types';
+import ReportsAndBillingSection from './ReportsAndBillingSection';
 
 export interface CpapUpload {
   fileName: string;
@@ -52,6 +53,7 @@ function readCpapFile(file: File): Promise<CpapUpload> {
 }
 
 interface SourcesTabProps {
+  accessToken?: string;
   userEmail?: string | null;
   sources: HealthSource[];
   mediaEvents: MediaEvent[];
@@ -77,6 +79,7 @@ interface SourcesTabProps {
 }
 
 export function SourcesTab({
+  accessToken,
   userEmail,
   sources,
   mediaEvents,
@@ -758,6 +761,8 @@ Authorization: Bearer <supabase_access_token>
           Lab is for personal tracking only and does not diagnose or prescribe medical changes.
         </p>
       </div>
+
+      {accessToken && <ReportsAndBillingSection accessToken={accessToken} />}
     </div>
   );
 }
