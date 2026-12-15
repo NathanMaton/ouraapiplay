@@ -78,6 +78,9 @@ function Dashboard({ session }: { session: Session }) {
   const [tab, setTab] = useState(() => getDashboardTab(new URL(window.location.href)));
   const [data, setData] = useState<DashboardData | null>(null);
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
+  const [chatHasMore, setChatHasMore] = useState(false);
+  const [chatNextBefore, setChatNextBefore] = useState<string | null>(null);
+  const [loadingEarlierChat, setLoadingEarlierChat] = useState(false);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [loadingChat, setLoadingChat] = useState(true);
@@ -148,12 +151,33 @@ function Dashboard({ session }: { session: Session }) {
     try {
       const chat = await apiFetch('/api/chat');
       setMessages(chat.messages || []);
+      setChatHasMore(Boolean(chat.hasMore));
+      setChatNextBefore(chat.nextBefore || null);
     } catch {
       setChatError(true);
     } finally {
       setLoadingChat(false);
     }
   }, [apiFetch]);
+
+  const loadEarlierChat = useCallback(async () => {
+    if (!chatNextBefore || loadingEarlierChat) return;
+    setLoadingEarlierChat(true);
+    try {
+      const chat = await apiFetch(`/api/chat?before=${encodeURIComponent(chatNextBefore)}`);
+      const older = (chat.messages || []) as ChatMessage[];
+      setMessages((prev) => {
+        const existing = prev ?? [];
+        const seen = new Set(existing.map((m) => m.id));
+        const uniqueOlder = older.filter((m) => !seen.has(m.id));
+        return [...uniqueOlder, ...existing];
+      });
+      setChatHasMore(Boolean(chat.hasMore));
+      setChatNextBefore(chat.nextBefore || null);
+    } finally {
+      setLoadingEarlierChat(false);
+    }
+  }, [apiFetch, chatNextBefore, loadingEarlierChat]);
 
   const loadAll = useCallback(async () => {
     await Promise.all([loadDashboard(), loadChat()]);
@@ -300,6 +324,9 @@ function Dashboard({ session }: { session: Session }) {
         {tab === 'chat' && messages && (
           <ChatTab
             messages={messages}
+            hasMore={chatHasMore}
+            loadingEarlier={loadingEarlierChat}
+            onLoadEarlier={loadEarlierChat}
             context={data ? {
               daysCount: data.dailySummaries.length,
               activeExpCount: data.experiments.filter((e) => e.status === 'active').length,
@@ -330,6 +357,8 @@ function Dashboard({ session }: { session: Session }) {
             onClearChat={async () => {
               await apiFetch('/api/chat', { method: 'DELETE' });
               setMessages([]);
+              setChatHasMore(false);
+              setChatNextBefore(null);
             }}
           />
         )}

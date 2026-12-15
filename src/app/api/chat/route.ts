@@ -4,6 +4,7 @@ import { getAdminSupabase } from '@/lib/supabase';
 import { getExperimentRecords } from '@/lib/experiment-records';
 import { buildAiContextSummary, buildDailySummaries, getCoachCalendar } from '@/lib/analytics';
 import { buildLocalFallbackReply } from '@/lib/coach-fallback';
+import { COACH_TOOL_DEFINITIONS, executeCoachTool } from '@/lib/coach-tools';
 import { readHealthTracker } from '@/lib/health-tracker';
 import { summarizeTrackerForCoach } from '@/lib/health-tracker-summary';
 import type {
@@ -18,14 +19,32 @@ export async function GET(req: NextRequest) {
   try {
     const { user } = await requireUser(req);
     const admin = getAdminSupabase();
-    const { data, error } = await admin
+    const rawLimit = Number(req.nextUrl.searchParams.get('limit'));
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(10, Math.floor(rawLimit))) : 50;
+    const before = req.nextUrl.searchParams.get('before');
+    if (before && !Number.isFinite(Date.parse(before))) {
+      return NextResponse.json({ error: 'Invalid before cursor' }, { status: 400 });
+    }
+
+    let query = admin
       .from('hl_chat_messages')
       .select('*')
       .eq('user_id', user.id)
-      .order('created_at', { ascending: true })
-      .limit(60);
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(limit + 1);
+
+    if (before) {
+      query = query.lt('created_at', before);
+    }
+
+    const { data, error } = await query;
     if (error) throw error;
-    return NextResponse.json({ messages: data || [] });
+    const rows = data || [];
+    const hasMore = rows.length > limit;
+    const page = (hasMore ? rows.slice(0, limit) : rows).reverse();
+    const nextBefore = hasMore && page.length > 0 ? page[0].created_at : null;
+    return NextResponse.json({ messages: page, hasMore, nextBefore });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -131,35 +150,92 @@ ${summarizeTrackerForCoach(healthTracker, 14)}`;
 
     let reply = '';
     let usedFallback = false;
+    const toolsUsed: string[] = [];
 
     if (gatewayToken) {
       try {
-        const aiRes = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${gatewayToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              ...history.map((m) => ({ role: m.role, content: m.content })),
-              { role: 'user', content: message },
-            ],
-            max_tokens: 900,
-            temperature: 0.4,
-          }),
-        });
+        type GatewayMessage =
+          | { role: 'system' | 'user' | 'assistant'; content: string | null; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> }
+          | { role: 'tool'; tool_call_id: string; name: string; content: string };
 
-        if (aiRes.ok) {
+        const conversation: GatewayMessage[] = [
+          { role: 'system', content: systemPrompt },
+          ...history.map((m) => ({
+            role: (m.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
+            content: m.content,
+          })),
+          { role: 'user', content: message },
+        ];
+
+        for (let round = 0; round < 4; round++) {
+          const aiRes = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${gatewayToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              model,
+              messages: conversation,
+              tools: COACH_TOOL_DEFINITIONS,
+              tool_choice: round < 3 ? 'auto' : 'none',
+              max_tokens: 900,
+              temperature: 0.4,
+            }),
+          });
+
+          if (!aiRes.ok) break;
           const json = (await aiRes.json()) as {
-            choices?: Array<{ message?: { content?: string } }>;
+            choices?: Array<{
+              message?: {
+                content?: string | null;
+                tool_calls?: Array<{
+                  id: string;
+                  type: 'function';
+                  function: { name: string; arguments: string };
+                }>;
+              };
+            }>;
           };
-          const content = json.choices?.[0]?.message?.content?.trim();
+          const msg = json.choices?.[0]?.message;
+          if (!msg) break;
+
+          if (msg.tool_calls && msg.tool_calls.length > 0 && round < 3) {
+            conversation.push({
+              role: 'assistant',
+              content: msg.content ?? null,
+              tool_calls: msg.tool_calls,
+            });
+            for (const call of msg.tool_calls) {
+              let parsedArgs: unknown = {};
+              try {
+                parsedArgs = JSON.parse(call.function.arguments || '{}');
+              } catch {
+                parsedArgs = {};
+              }
+              const result = executeCoachTool(call.function.name, parsedArgs, {
+                dailySummaries,
+                experiments,
+                logs,
+              });
+              if (!toolsUsed.includes(call.function.name)) {
+                toolsUsed.push(call.function.name);
+              }
+              conversation.push({
+                role: 'tool',
+                tool_call_id: call.id,
+                name: call.function.name,
+                content: JSON.stringify(result),
+              });
+            }
+            continue;
+          }
+
+          const content = msg.content?.trim();
           if (content) {
             reply = content;
           }
+          break;
         }
       } catch {
         // Fall through to deterministic local data-grounded analyzer
@@ -178,7 +254,12 @@ ${summarizeTrackerForCoach(healthTracker, 14)}`;
         user_id: user.id,
         role: 'assistant',
         content: reply,
-        context_snapshot: { ...stats, usedFallback, model: usedFallback ? 'local-analyzer' : model },
+        context_snapshot: {
+          ...stats,
+          usedFallback,
+          toolsUsed,
+          model: usedFallback ? 'local-analyzer' : model,
+        },
       })
       .select('*')
       .single();
@@ -188,6 +269,7 @@ ${summarizeTrackerForCoach(healthTracker, 14)}`;
       message: assistantMsg,
       stats,
       usedFallback,
+      toolsUsed,
     });
   } catch (err) {
     if (err instanceof AuthError) {

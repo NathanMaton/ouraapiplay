@@ -7,12 +7,15 @@ import type { ChatMessage } from '@/lib/types';
 
 interface ChatTabProps {
   messages: ChatMessage[];
+  hasMore?: boolean;
+  loadingEarlier?: boolean;
   context?: {
     daysCount: number;
     activeExpCount: number;
     connectedProviders: string[];
   };
   onSendMessage: (text: string) => Promise<void>;
+  onLoadEarlier?: () => Promise<void>;
   onClearChat: () => Promise<void>;
 }
 
@@ -81,8 +84,11 @@ function renderCoachMarkdown(text: string) {
 
 export function ChatTab({
   messages,
+  hasMore,
+  loadingEarlier,
   context,
   onSendMessage,
+  onLoadEarlier,
   onClearChat,
 }: ChatTabProps) {
   const [input, setInput] = useState('');
@@ -90,12 +96,14 @@ export function ChatTab({
   const [error, setError] = useState<string | null>(null);
   const messagesRef = useRef<HTMLDivElement | null>(null);
 
+  const lastMessageId = messages[messages.length - 1]?.id ?? null;
+
   useEffect(() => {
     const container = messagesRef.current;
-    if (container && (messages.length || sending)) {
+    if (container && (lastMessageId || sending)) {
       container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
     }
-  }, [messages.length, sending]);
+  }, [lastMessageId, sending]);
 
   async function submitText(text: string) {
     const trimmed = text.trim();
@@ -169,35 +177,66 @@ export function ChatTab({
             </div>
           </div>
         ) : (
-          messages.map((m) => (
-            <div
-              key={m.id}
-              className={`flex gap-3 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
-            >
-              {m.role === 'assistant' && (
-                <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
-                  <Bot className="w-4 h-4" />
-                </div>
-              )}
-              <div
-                className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
-                  m.role === 'user'
-                    ? 'bg-emerald-500 text-slate-950 font-medium'
-                    : 'bg-[#0a0d12] border border-[#242e40] text-slate-200'
-                }`}
-              >
-                {m.role === 'assistant' && m.context_snapshot?.usedFallback === true && (
-                  <div className="mb-2 text-xs font-semibold text-amber-300">Limited mode</div>
-                )}
-                {m.role === 'assistant' ? <div className="space-y-2 whitespace-normal">{renderCoachMarkdown(m.content)}</div> : m.content}
+          <>
+            {hasMore && onLoadEarlier && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  disabled={loadingEarlier}
+                  onClick={onLoadEarlier}
+                  className="px-3 py-1.5 rounded-lg bg-[#171e2b] hover:bg-[#1f293b] border border-[#242e40] text-xs text-slate-300 disabled:opacity-50"
+                >
+                  {loadingEarlier ? 'Loading earlier messages...' : 'Load earlier messages'}
+                </button>
               </div>
-              {m.role === 'user' && (
-                <div className="w-7 h-7 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 shrink-0 mt-0.5">
-                  <User className="w-4 h-4" />
+            )}
+            {messages.map((m) => {
+              const toolsUsed = Array.isArray(m.context_snapshot?.toolsUsed)
+                ? (m.context_snapshot.toolsUsed as string[])
+                : [];
+              return (
+                <div
+                  key={m.id}
+                  className={`flex gap-3 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                >
+                  {m.role === 'assistant' && (
+                    <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
+                      <Bot className="w-4 h-4" />
+                    </div>
+                  )}
+                  <div
+                    className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                      m.role === 'user'
+                        ? 'bg-emerald-500 text-slate-950 font-medium'
+                        : 'bg-[#0a0d12] border border-[#242e40] text-slate-200'
+                    }`}
+                  >
+                    {m.role === 'assistant' && m.context_snapshot?.usedFallback === true && (
+                      <div className="mb-2 text-xs font-semibold text-amber-300">Limited mode</div>
+                    )}
+                    {m.role === 'assistant' && toolsUsed.length > 0 && (
+                      <div className="mb-2 flex flex-wrap gap-1">
+                        {toolsUsed.map((tool) => (
+                          <span
+                            key={tool}
+                            className="px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/25 text-[10px] font-mono text-emerald-300"
+                          >
+                            {tool}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {m.role === 'assistant' ? <div className="space-y-2 whitespace-normal">{renderCoachMarkdown(m.content)}</div> : m.content}
+                  </div>
+                  {m.role === 'user' && (
+                    <div className="w-7 h-7 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 shrink-0 mt-0.5">
+                      <User className="w-4 h-4" />
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          ))
+              );
+            })}
+          </>
         )}
         {sending && (
           <div className="flex gap-3 items-center text-xs text-slate-400">
