@@ -46,7 +46,9 @@ function round(value: number, places = 2): number {
 
 function finite(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
-  const n = typeof value === 'number' ? value : Number(String(value).replace(/,/g, '').trim());
+  let text = String(value).trim();
+  if (typeof value !== 'number') text = /^-?\d+,\d+$/.test(text) ? text.replace(',', '.') : text.replace(/,/g, '');
+  const n = typeof value === 'number' ? value : Number(text);
   return Number.isFinite(n) ? n : null;
 }
 
@@ -77,7 +79,13 @@ export function parseUsageHours(raw: string, assumeMinutes = false): number | nu
   return assumeMinutes ? n / 60 : n;
 }
 
-function splitCsvLine(line: string): string[] {
+function detectDelimiter(headerLine: string): string {
+  if (headerLine.includes('\t')) return '\t';
+  if (headerLine.includes(';')) return ';';
+  return ',';
+}
+
+function splitCsvLine(line: string, delimiter = ','): string[] {
   const out: string[] = [];
   let cur = '';
   let quoted = false;
@@ -94,7 +102,7 @@ function splitCsvLine(line: string): string[] {
       }
     } else if (ch === '"') {
       quoted = true;
-    } else if (ch === ',' || ch === ';' || ch === '\t') {
+    } else if (ch === delimiter) {
       out.push(cur);
       cur = '';
     } else {
@@ -122,7 +130,8 @@ function dedupeNights(nights: CpapNight[]): CpapNight[] {
 export function parseCpapCsv(csvText: string): CpapImportResult {
   const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
   if (lines.length < 2) throw new Error('The CPAP CSV has no data rows.');
-  const header = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
+  const delimiter = detectDelimiter(lines[0]);
+  const header = splitCsvLine(lines[0], delimiter).map((h) => h.toLowerCase());
   const find = (pred: (h: string) => boolean) => header.findIndex(pred);
 
   if (header.includes('datetime') || (header.includes('session') && !header.includes('session count'))) {
@@ -148,7 +157,7 @@ export function parseCpapCsv(csvText: string): CpapImportResult {
   const usageInMinutes = usageIdx >= 0 && /min/.test(header[usageIdx]);
   const nights: CpapNight[] = [];
   for (const line of lines.slice(1)) {
-    const cells = splitCsvLine(line);
+    const cells = splitCsvLine(line, delimiter);
     const nightOf = parseCalendarDate(cells[dateIdx] || '');
     if (!nightOf) continue;
     const cell = (i: number) => (i >= 0 ? cells[i] ?? '' : '');
