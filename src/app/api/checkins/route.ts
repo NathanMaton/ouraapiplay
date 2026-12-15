@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth';
+import { isCalendarDate } from '@/lib/dates';
 import { getAdminSupabase } from '@/lib/supabase';
 
 export async function POST(req: NextRequest) {
@@ -17,6 +18,9 @@ export async function POST(req: NextRequest) {
     };
 
     const logDate = body.log_date || new Date().toISOString().slice(0, 10);
+    if (!isCalendarDate(logDate)) {
+      return NextResponse.json({ error: 'Check-in date is invalid' }, { status: 400 });
+    }
     const clamp = (v: unknown) => {
       if (v === null || v === undefined || v === '') return null;
       const n = Number(v);
@@ -29,6 +33,22 @@ export async function POST(req: NextRequest) {
     const mood = clamp(body.mood_level);
 
     const admin = getAdminSupabase();
+    if (body.experiment_id) {
+      const { data: experiment, error } = await admin
+        .from('hl_experiments')
+        .select('started_at, ended_at, status')
+        .eq('id', body.experiment_id)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!experiment || experiment.status !== 'active' || logDate < experiment.started_at ||
+          (experiment.ended_at && logDate > experiment.ended_at)) {
+        return NextResponse.json(
+          { error: 'Select an active experiment that covers the check-in date' },
+          { status: 400 }
+        );
+      }
+    }
 
     const { data: log, error: logErr } = await admin
       .from('hl_experiment_logs')
@@ -36,7 +56,7 @@ export async function POST(req: NextRequest) {
         user_id: user.id,
         experiment_id: body.experiment_id || null,
         log_date: logDate,
-        adhered: typeof body.adhered === 'boolean' ? body.adhered : null,
+        adhered: body.experiment_id && typeof body.adhered === 'boolean' ? body.adhered : null,
         energy_level: energy,
         focus_level: focus,
         mood_level: mood,

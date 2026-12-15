@@ -11,6 +11,7 @@ import {
   Plug,
   RefreshCw,
 } from 'lucide-react';
+import { localDate } from '@/lib/dates';
 import { getBrowserSupabase } from '@/lib/supabase';
 import type {
   ChatMessage,
@@ -293,7 +294,7 @@ export default function HomePage() {
             onUpdateStatus={async (id, status) => {
               await apiFetch('/api/experiments', {
                 method: 'PATCH',
-                body: JSON.stringify({ id, status }),
+                body: JSON.stringify({ id, status, ended_at: status === 'completed' ? localDate() : undefined }),
               });
               await loadAll();
             }}
