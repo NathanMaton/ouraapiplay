@@ -78,6 +78,14 @@ test('buildDailySummaries and computeExperimentImpact calculate baseline vs duri
   assert.equal(withUtcStart.duringDays, 1);
   assert.equal(withUtcStart.metrics.find((m) => m.metric === 'energy_rating')?.baselineAvg, 6);
 
+  const skipped = computeExperimentImpact(exp, daily, [
+    { ...logs[1], id: 'l3', adhered: false, created_at: '2026-12-05T20:00:00Z' },
+    { ...logs[1], created_at: '2026-12-05T08:00:00Z' },
+    logs[0],
+  ]);
+  assert.equal(skipped.adheredDays, 0);
+  assert.equal(skipped.duringDays, 0);
+
   const calendar = getCoachCalendar('America/Los_Angeles', new Date('2026-12-06T03:00:00Z'));
   const { text } = buildAiContextSummary(daily, [exp], logs, [], [], calendar, [
     { ...obs[0], metadata: { sample: true } },

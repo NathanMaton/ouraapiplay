@@ -151,8 +151,17 @@ export function computeExperimentImpact(
   logs: ExperimentLog[]
 ): ExperimentImpact {
   const expLogs = logs.filter((l) => l.experiment_id === experiment.id);
-  const adheredDates = new Set(expLogs.filter((l) => l.adhered === true).map((l) => l.log_date));
-  const nonAdheredDates = new Set(expLogs.filter((l) => l.adhered === false).map((l) => l.log_date));
+  const latestByDate = new Map<string, ExperimentLog>();
+  for (const log of expLogs) {
+    if (log.adhered === null) continue;
+    const latest = latestByDate.get(log.log_date);
+    if (!latest || Date.parse(log.created_at) > Date.parse(latest.created_at)) {
+      latestByDate.set(log.log_date, log);
+    }
+  }
+  const latestLogs = [...latestByDate.values()];
+  const adheredDates = new Set(latestLogs.filter((l) => l.adhered === true).map((l) => l.log_date));
+  const nonAdheredDates = new Set(latestLogs.filter((l) => l.adhered === false).map((l) => l.log_date));
 
   const endDate = experiment.ended_at || '9999-12-31';
 
@@ -161,7 +170,7 @@ export function computeExperimentImpact(
       ? dailySummaries.filter((d) => adheredDates.has(d.date))
       : (() => {
           const inWindow = dailySummaries.filter(
-            (d) => d.date >= experiment.started_at && d.date <= endDate
+            (d) => d.date >= experiment.started_at && d.date <= endDate && !nonAdheredDates.has(d.date)
           );
           return inWindow.length >= 2 ? inWindow : [];
         })();
