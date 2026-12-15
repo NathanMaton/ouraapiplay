@@ -44,6 +44,12 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
+function shiftCalendarDate(isoDate: string, deltaDays: number): string {
+  const dt = new Date(`${isoDate}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
 export function buildMorningBrief(params: {
   dailySummaries: DailySummary[];
   sources: HealthSource[];
@@ -56,8 +62,19 @@ export function buildMorningBrief(params: {
   const { dailySummaries, sources, experiments, logs, healthTracker, today } = params;
   const nowMs = params.nowMs ?? Date.now();
 
-  const latest = dailySummaries[dailySummaries.length - 1] ?? null;
-  const recent7 = dailySummaries.slice(-8, -1);
+  const biometricDays = dailySummaries.filter(
+    (d) =>
+      d.whoop_recovery !== null ||
+      d.oura_readiness !== null ||
+      d.combined_hrv !== null ||
+      d.combined_sleep_hrs !== null
+  );
+  const latest = biometricDays[biometricDays.length - 1] ?? null;
+  const windowStart = latest ? shiftCalendarDate(latest.date, -7) : null;
+  const recent7 =
+    latest && windowStart
+      ? dailySummaries.filter((d) => d.date >= windowStart && d.date < latest.date)
+      : [];
   const hrvValues = recent7
     .map((d) => d.combined_hrv)
     .filter((v): v is number => v !== null && Number.isFinite(v));

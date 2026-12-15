@@ -133,3 +133,31 @@ test('buildMorningBrief summarizes recovery, HRV delta vs 7d, CPAP seal, trainin
   assert.ok(brief.headline.includes('WHOOP recovery 82%'));
   assert.ok(brief.headline.includes('1 experiment check-in open today'));
 });
+
+test('buildMorningBrief ignores check-in-only today row and excludes HRV older than 7 calendar days', () => {
+  const days: DailySummary[] = [
+    makeDay('2026-11-01', { combined_hrv: 20 }),
+    makeDay('2026-11-02', { combined_hrv: 20 }),
+    makeDay('2026-12-12', { combined_hrv: 50 }),
+    makeDay('2026-12-13', { combined_hrv: 54 }),
+    makeDay('2026-12-14', { whoop_recovery: 78, combined_hrv: 60, combined_sleep_hrs: 7.4 }),
+    // Today has only a subjective check-in so far
+    makeDay('2026-12-15', { energy_level: 8 }),
+  ];
+
+  const brief = buildMorningBrief({
+    dailySummaries: days,
+    sources: [],
+    experiments: [],
+    logs: [],
+    healthTracker: null,
+    today: '2026-12-15',
+    nowMs: Date.parse('2026-12-15T16:00:00.000Z'),
+  });
+
+  assert.equal(brief.date, '2026-12-14');
+  assert.equal(brief.recovery.whoopRecovery, 78);
+  assert.equal(brief.recovery.hrv, 60);
+  // 7-day baseline uses only Dec 12 (50) and Dec 13 (54) => avg 52 => delta +8, ignoring Nov 1-2
+  assert.equal(brief.recovery.hrvDeltaVs7d, 8);
+});

@@ -200,7 +200,10 @@ export function OverviewTab({
         </div>
       ) : null}
 
-      {hasWearableData(dailySummaries) && (
+      {(hasWearableData(dailySummaries) ||
+        morningBrief.activeExperiments.length > 0 ||
+        morningBrief.freshness.length > 0 ||
+        morningBrief.latestWorkout !== null) && (
         <MorningBriefCard
           brief={morningBrief}
           onJumpToCheckin={() => {
