@@ -52,14 +52,15 @@ function finite(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function parseCalendarDate(raw: string): string | null {
+export function parseCalendarDate(raw: string, dayFirst = false): string | null {
   const s = raw.trim().replace(/^"|"$/g, '');
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/);
   if (m) {
     const year = m[3].length === 2 ? `20${m[3]}` : m[3];
-    return `${year}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+    const [month, day] = dayFirst ? [m[2], m[1]] : [m[1], m[2]];
+    return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
   }
   return null;
 }
@@ -155,10 +156,13 @@ export function parseCpapCsv(csvText: string): CpapImportResult {
   }
 
   const usageInMinutes = usageIdx >= 0 && /min/.test(header[usageIdx]);
+  const slashDates = lines.slice(1).map((l) => (splitCsvLine(l, delimiter)[dateIdx] || '').match(/^"?(\d{1,2})\/(\d{1,2})\//));
+  const dayFirst =
+    slashDates.some((m) => m && Number(m[1]) > 12) && !slashDates.some((m) => m && Number(m[2]) > 12);
   const nights: CpapNight[] = [];
   for (const line of lines.slice(1)) {
     const cells = splitCsvLine(line, delimiter);
-    const nightOf = parseCalendarDate(cells[dateIdx] || '');
+    const nightOf = parseCalendarDate(cells[dateIdx] || '', dayFirst);
     if (!nightOf) continue;
     const cell = (i: number) => (i >= 0 ? cells[i] ?? '' : '');
     nights.push({
