@@ -1,0 +1,437 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  BarChart,
+  Bar,
+} from 'recharts';
+import { Sparkles, CheckCircle2, Trash2, Zap, Heart, Moon, Flame, Activity } from 'lucide-react';
+import type { DailySummary, Experiment } from '@/lib/types';
+
+interface OverviewTabProps {
+  dailySummaries: DailySummary[];
+  experiments: Experiment[];
+  hasSampleData: boolean;
+  onSaveCheckin: (payload: {
+    log_date: string;
+    experiment_id: string | null;
+    adhered: boolean | null;
+    energy_level: number;
+    focus_level: number;
+    mood_level: number;
+    note: string;
+  }) => Promise<void>;
+  onLoadSample: () => Promise<void>;
+  onClearSample: () => Promise<void>;
+  onGoToSources: () => void;
+}
+
+export function OverviewTab({
+  dailySummaries,
+  experiments,
+  hasSampleData,
+  onSaveCheckin,
+  onLoadSample,
+  onClearSample,
+  onGoToSources,
+}: OverviewTabProps) {
+  const [range, setRange] = useState<14 | 30>(14);
+  const [energy, setEnergy] = useState(7);
+  const [focus, setFocus] = useState(7);
+  const [mood, setMood] = useState(7);
+  const activeExperiments = experiments.filter((e) => e.status === 'active');
+  const [selectedExp, setSelectedExp] = useState<string>(activeExperiments[0]?.id || '');
+  const [adhered, setAdhered] = useState<boolean>(true);
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [savedToast, setSavedToast] = useState(false);
+  const [sampleBusy, setSampleBusy] = useState(false);
+
+  const visible = dailySummaries.slice(-range);
+  const latest = visible[visible.length - 1] || null;
+
+  const chartData = visible.map((d) => ({
+    ...d,
+    shortDate: d.date.slice(5),
+    energyScaled: d.energy_level !== null ? d.energy_level * 10 : null,
+  }));
+
+  async function handleCheckinSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setSavedToast(false);
+    try {
+      await onSaveCheckin({
+        log_date: new Date().toISOString().slice(0, 10),
+        experiment_id: selectedExp || activeExperiments[0]?.id || null,
+        adhered: selectedExp || activeExperiments[0] ? adhered : null,
+        energy_level: energy,
+        focus_level: focus,
+        mood_level: mood,
+        note,
+      });
+      setNote('');
+      setSavedToast(true);
+      setTimeout(() => setSavedToast(false), 3000);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {dailySummaries.length === 0 ? (
+        <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-white">No wearable data synced yet</h2>
+            <p className="text-sm text-slate-400">
+              Connect your Whoop or Oura in Sources, or load 14 days of realistic sample data to test charts, experiments, and AI chat right now.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onGoToSources}
+              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition"
+            >
+              Connect Whoop / Oura
+            </button>
+            <button
+              type="button"
+              disabled={sampleBusy}
+              onClick={async () => {
+                setSampleBusy(true);
+                try {
+                  await onLoadSample();
+                } finally {
+                  setSampleBusy(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#171e2b] hover:bg-[#1f293b] border border-[#2c3850] text-slate-200 font-medium text-xs transition disabled:opacity-50"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              {sampleBusy ? 'Loading...' : 'Load 14-day sample data'}
+            </button>
+          </div>
+        </div>
+      ) : hasSampleData ? (
+        <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+          <span className="text-amber-200">
+            Sample Whoop &amp; Oura data is currently loaded so you can explore the dashboard. Clear it anytime once your live wearables are connected.
+          </span>
+          <button
+            type="button"
+            disabled={sampleBusy}
+            onClick={async () => {
+              setSampleBusy(true);
+              try {
+                await onClearSample();
+              } finally {
+                setSampleBusy(false);
+              }
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-medium shrink-0"
+          >
+            <Trash2 className="w-3 h-3" />
+            Clear sample
+          </button>
+        </div>
+      ) : null}
+
+      {/* Latest Vitals Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <MetricCard
+          label="Whoop Recovery"
+          value={latest?.whoop_recovery !== null && latest?.whoop_recovery !== undefined ? `${latest.whoop_recovery}%` : '—'}
+          icon={<Activity className="w-4 h-4 text-emerald-400" />}
+          accent="text-emerald-400"
+        />
+        <MetricCard
+          label="Oura Readiness"
+          value={latest?.oura_readiness !== null && latest?.oura_readiness !== undefined ? `${latest.oura_readiness}` : '—'}
+          icon={<Sparkles className="w-4 h-4 text-sky-400" />}
+          accent="text-sky-400"
+        />
+        <MetricCard
+          label="HRV"
+          value={latest?.combined_hrv !== null && latest?.combined_hrv !== undefined ? `${latest.combined_hrv} ms` : '—'}
+          icon={<Heart className="w-4 h-4 text-rose-400" />}
+          accent="text-rose-300"
+        />
+        <MetricCard
+          label="Sleep"
+          value={latest?.combined_sleep_hrs !== null && latest?.combined_sleep_hrs !== undefined ? `${latest.combined_sleep_hrs} h` : '—'}
+          icon={<Moon className="w-4 h-4 text-indigo-400" />}
+          accent="text-indigo-300"
+        />
+        <MetricCard
+          label="Whoop Strain"
+          value={latest?.whoop_strain !== null && latest?.whoop_strain !== undefined ? `${latest.whoop_strain}` : '—'}
+          icon={<Flame className="w-4 h-4 text-orange-400" />}
+          accent="text-orange-300"
+        />
+        <MetricCard
+          label="Energy"
+          value={latest?.energy_level !== null && latest?.energy_level !== undefined ? `${latest.energy_level}/10` : '—'}
+          icon={<Zap className="w-4 h-4 text-amber-400" />}
+          accent="text-amber-300"
+        />
+      </div>
+
+      {/* Charts + Daily Check-in */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 space-y-6">
+          <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-sm font-semibold text-white">Recovery, Readiness &amp; Energy</h3>
+                <p className="text-xs text-slate-400">Whoop Recovery %, Oura Readiness, and Energy (×10)</p>
+              </div>
+              <div className="flex gap-1 bg-[#0a0d12] p-1 rounded-lg border border-[#242e40]">
+                {([14, 30] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRange(r)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition ${
+                      range === r ? 'bg-[#171e2b] text-white' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {r}d
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="h-60">
+              {chartData.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                    <XAxis dataKey="shortDate" stroke="#64748b" fontSize={11} />
+                    <YAxis domain={[0, 100]} stroke="#64748b" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0f172a',
+                        borderColor: '#334155',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="whoop_recovery"
+                      name="Whoop Recovery %"
+                      stroke="#22c55e"
+                      strokeWidth={2}
+                      dot={{ r: 3 }}
+                      connectNulls
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="oura_readiness"
+                      name="Oura Readiness"
+                      stroke="#38bdf8"
+                      strokeWidth={2}
+                      dot={{ r: 3 }}
+                      connectNulls
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="energyScaled"
+                      name="Energy (×10)"
+                      stroke="#f59e0b"
+                      strokeWidth={2}
+                      strokeDasharray="4 4"
+                      dot={{ r: 3 }}
+                      connectNulls
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-full flex items-center justify-center text-xs text-slate-500">
+                  Sync a wearable or log a daily check-in to see trends.
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5">
+            <div className="mb-4">
+              <h3 className="text-sm font-semibold text-white">HRV (ms) &amp; Sleep Duration (hrs)</h3>
+              <p className="text-xs text-slate-400">Combined across Whoop and Oura</p>
+            </div>
+            <div className="h-52">
+              {chartData.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                    <XAxis dataKey="shortDate" stroke="#64748b" fontSize={11} />
+                    <YAxis yAxisId="left" stroke="#64748b" fontSize={11} />
+                    <YAxis yAxisId="right" orientation="right" domain={[0, 10]} stroke="#64748b" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0f172a',
+                        borderColor: '#334155',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar yAxisId="left" dataKey="combined_hrv" name="HRV (ms)" fill="#fb7185" radius={[4, 4, 0, 0]} />
+                    <Bar yAxisId="right" dataKey="combined_sleep_hrs" name="Sleep (hrs)" fill="#818cf8" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-full flex items-center justify-center text-xs text-slate-500">
+                  No HRV or sleep data yet.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Daily Energy & Experiment Check-in */}
+        <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5 h-fit space-y-4">
+          <div>
+            <h3 className="text-sm font-semibold text-white">Daily Energy Check-in</h3>
+            <p className="text-xs text-slate-400">
+              Takes 10 seconds — powers your AI coach &amp; experiment correlations.
+            </p>
+          </div>
+
+          <form onSubmit={handleCheckinSubmit} className="space-y-4">
+            <SliderField label="Energy" value={energy} onChange={setEnergy} color="accent-amber-400" />
+            <SliderField label="Focus" value={focus} onChange={setFocus} color="accent-sky-400" />
+            <SliderField label="Mood" value={mood} onChange={setMood} color="accent-emerald-400" />
+
+            {activeExperiments.length > 0 && (
+              <div className="space-y-2 pt-1 border-t border-[#242e40]">
+                <label className="block text-xs font-medium text-slate-300">Active experiment</label>
+                <select
+                  value={selectedExp || activeExperiments[0]?.id || ''}
+                  onChange={(e) => setSelectedExp(e.target.value)}
+                  className="w-full rounded-xl bg-[#0a0d12] border border-[#242e40] px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                >
+                  {activeExperiments.map((exp) => (
+                    <option key={exp.id} value={exp.id}>
+                      {exp.title}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdhered(true)}
+                    className={`flex-1 py-1.5 rounded-lg text-xs font-medium border transition ${
+                      adhered
+                        ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                        : 'bg-[#0a0d12] border-[#242e40] text-slate-400'
+                    }`}
+                  >
+                    Followed protocol
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdhered(false)}
+                    className={`flex-1 py-1.5 rounded-lg text-xs font-medium border transition ${
+                      !adhered
+                        ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
+                        : 'bg-[#0a0d12] border-[#242e40] text-slate-400'
+                    }`}
+                  >
+                    Skipped today
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Quick note (caffeine, stress, afternoon dip, workout)
+              </label>
+              <textarea
+                rows={2}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="e.g. Felt sharp all afternoon after 15m walk..."
+                className="w-full rounded-xl bg-[#0a0d12] border border-[#242e40] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition disabled:opacity-50"
+            >
+              {saving ? 'Saving...' : 'Log Today’s Check-in'}
+            </button>
+
+            {savedToast && (
+              <div className="flex items-center gap-1.5 text-xs text-emerald-400">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Check-in saved and added to your timeline.
+              </div>
+            )}
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  icon,
+  accent,
+}: {
+  label: string;
+  value: string;
+  icon: React.ReactNode;
+  accent: string;
+}) {
+  return (
+    <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-4 space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-medium text-slate-400">{label}</span>
+        {icon}
+      </div>
+      <div className={`text-2xl font-bold tracking-tight ${accent}`}>{value}</div>
+    </div>
+  );
+}
+
+function SliderField({
+  label,
+  value,
+  onChange,
+  color,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  color: string;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-slate-300 font-medium">{label}</span>
+        <span className="text-white font-semibold">{value} / 10</span>
+      </div>
+      <input
+        type="range"
+        min={1}
+        max={10}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className={`w-full ${color}`}
+      />
+    </div>
+  );
+}

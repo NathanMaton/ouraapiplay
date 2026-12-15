@@ -1,0 +1,295 @@
+import type {
+  DailySummary,
+  Experiment,
+  ExperimentImpact,
+  ExperimentLog,
+  HealthObservation,
+  HealthSource,
+  MediaEvent,
+  MetricDelta,
+} from './types';
+
+function avg(nums: Array<number | null | undefined>): number | null {
+  const valid = nums.filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
+  if (valid.length === 0) return null;
+  const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
+  return Math.round(mean * 10) / 10;
+}
+
+export function buildDailySummaries(
+  observations: HealthObservation[],
+  logs: ExperimentLog[]
+): DailySummary[] {
+  const byDate = new Map<string, DailySummary>();
+
+  const getOrCreate = (date: string): DailySummary => {
+    let row = byDate.get(date);
+    if (!row) {
+      row = {
+        date,
+        whoop_recovery: null,
+        whoop_hrv: null,
+        whoop_rhr: null,
+        whoop_strain: null,
+        whoop_sleep_min: null,
+        whoop_sleep_perf: null,
+        oura_readiness: null,
+        oura_sleep_score: null,
+        oura_activity_score: null,
+        oura_hrv: null,
+        oura_rhr: null,
+        oura_sleep_min: null,
+        energy_level: null,
+        focus_level: null,
+        mood_level: null,
+        combined_hrv: null,
+        combined_sleep_hrs: null,
+        camera_posture: null,
+        camera_desk_min: null,
+        note: null,
+      };
+      byDate.set(date, row);
+    }
+    return row;
+  };
+
+  for (const obs of observations) {
+    if (obs.value_num === null || !Number.isFinite(obs.value_num)) continue;
+    const row = getOrCreate(obs.recorded_date);
+    const key = `${obs.provider}:${obs.metric_key}`;
+    switch (key) {
+      case 'whoop:recovery_score':
+        row.whoop_recovery = Math.round(obs.value_num);
+        break;
+      case 'whoop:hrv_ms':
+        row.whoop_hrv = Math.round(obs.value_num * 10) / 10;
+        break;
+      case 'whoop:resting_hr_bpm':
+        row.whoop_rhr = Math.round(obs.value_num);
+        break;
+      case 'whoop:strain_score':
+        row.whoop_strain = Math.round(obs.value_num * 10) / 10;
+        break;
+      case 'whoop:sleep_duration_min':
+        row.whoop_sleep_min = Math.round(obs.value_num);
+        break;
+      case 'whoop:sleep_performance_pct':
+        row.whoop_sleep_perf = Math.round(obs.value_num);
+        break;
+      case 'oura:readiness_score':
+        row.oura_readiness = Math.round(obs.value_num);
+        break;
+      case 'oura:sleep_score':
+        row.oura_sleep_score = Math.round(obs.value_num);
+        break;
+      case 'oura:activity_score':
+        row.oura_activity_score = Math.round(obs.value_num);
+        break;
+      case 'oura:hrv_ms':
+        row.oura_hrv = Math.round(obs.value_num * 10) / 10;
+        break;
+      case 'oura:resting_hr_bpm':
+        row.oura_rhr = Math.round(obs.value_num);
+        break;
+      case 'oura:sleep_duration_min':
+        row.oura_sleep_min = Math.round(obs.value_num);
+        break;
+      case 'manual:energy_rating':
+        row.energy_level = Math.round(obs.value_num * 10) / 10;
+        break;
+      case 'manual:focus_rating':
+        row.focus_level = Math.round(obs.value_num * 10) / 10;
+        break;
+      case 'manual:mood_rating':
+        row.mood_level = Math.round(obs.value_num * 10) / 10;
+        break;
+      case 'camera:workspace_posture_score':
+        row.camera_posture = Math.round(obs.value_num);
+        break;
+      case 'camera:desk_presence_min':
+        row.camera_desk_min = Math.round(obs.value_num);
+        break;
+      default:
+        break;
+    }
+  }
+
+  for (const log of logs) {
+    const row = getOrCreate(log.log_date);
+    if (log.energy_level !== null) row.energy_level = log.energy_level;
+    if (log.focus_level !== null) row.focus_level = log.focus_level;
+    if (log.mood_level !== null) row.mood_level = log.mood_level;
+    if (log.note && !row.note) row.note = log.note;
+  }
+
+  const rows = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+  for (const row of rows) {
+    row.combined_hrv = avg([row.whoop_hrv, row.oura_hrv]);
+    const sleepMin = avg([row.whoop_sleep_min, row.oura_sleep_min]);
+    row.combined_sleep_hrs = sleepMin !== null ? Math.round((sleepMin / 60) * 10) / 10 : null;
+  }
+  return rows;
+}
+
+const METRIC_EXTRACTORS: Record<
+  string,
+  { label: string; unit: string; get: (d: DailySummary) => number | null }
+> = {
+  energy_rating: { label: 'Energy', unit: '/10', get: (d) => d.energy_level },
+  focus_rating: { label: 'Focus', unit: '/10', get: (d) => d.focus_level },
+  recovery_score: { label: 'Whoop Recovery', unit: '%', get: (d) => d.whoop_recovery },
+  readiness_score: { label: 'Oura Readiness', unit: '/100', get: (d) => d.oura_readiness },
+  hrv_ms: { label: 'HRV', unit: 'ms', get: (d) => d.combined_hrv },
+  sleep_duration_min: { label: 'Sleep', unit: 'hrs', get: (d) => d.combined_sleep_hrs },
+  sleep_score: { label: 'Oura Sleep', unit: '/100', get: (d) => d.oura_sleep_score },
+  strain_score: { label: 'Whoop Strain', unit: '', get: (d) => d.whoop_strain },
+};
+
+export function computeExperimentImpact(
+  experiment: Experiment,
+  dailySummaries: DailySummary[],
+  logs: ExperimentLog[]
+): ExperimentImpact {
+  const expLogs = logs.filter((l) => l.experiment_id === experiment.id);
+  const adheredDates = new Set(expLogs.filter((l) => l.adhered === true).map((l) => l.log_date));
+  const nonAdheredDates = new Set(expLogs.filter((l) => l.adhered === false).map((l) => l.log_date));
+
+  const endDate = experiment.ended_at || '9999-12-31';
+
+  const duringRows = dailySummaries.filter((d) => {
+    if (adheredDates.size > 0) return adheredDates.has(d.date);
+    return d.date >= experiment.started_at && d.date <= endDate;
+  });
+
+  const baselineRows = dailySummaries.filter((d) => {
+    if (nonAdheredDates.size > 0 && adheredDates.size > 0) {
+      return nonAdheredDates.has(d.date) || d.date < experiment.started_at;
+    }
+    return d.date < experiment.started_at;
+  });
+
+  const targetKeys =
+    experiment.target_metrics && experiment.target_metrics.length > 0
+      ? experiment.target_metrics
+      : ['energy_rating', 'recovery_score', 'hrv_ms'];
+
+  const metrics: MetricDelta[] = targetKeys.map((key) => {
+    const def = METRIC_EXTRACTORS[key] || {
+      label: key,
+      unit: '',
+      get: () => null,
+    };
+    const duringVals = duringRows.map(def.get);
+    const baselineVals = baselineRows.map(def.get);
+    const duringAvg = avg(duringVals);
+    const baselineAvg = avg(baselineVals);
+    const delta =
+      duringAvg !== null && baselineAvg !== null
+        ? Math.round((duringAvg - baselineAvg) * 10) / 10
+        : null;
+    return {
+      metric: key,
+      label: def.label,
+      unit: def.unit,
+      duringAvg,
+      baselineAvg,
+      delta,
+      sampleDays: duringVals.filter((v) => v !== null).length,
+    };
+  });
+
+  return {
+    experimentId: experiment.id,
+    adheredDays: adheredDates.size,
+    loggedDays: expLogs.length,
+    metrics,
+  };
+}
+
+export function buildAiContextSummary(
+  dailySummaries: DailySummary[],
+  experiments: Experiment[],
+  logs: ExperimentLog[],
+  sources: HealthSource[],
+  mediaEvents: MediaEvent[]
+): { text: string; stats: Record<string, unknown> } {
+  const recent = dailySummaries.slice(-14);
+  const lines: string[] = [];
+
+  lines.push('CONNECTED DATA SOURCES:');
+  if (sources.length === 0) {
+    lines.push('- None connected yet (user may be using manual check-ins or sample data).');
+  } else {
+    for (const s of sources) {
+      lines.push(
+        `- ${s.display_name} (${s.provider}, ${s.category}): ${s.status}${
+          s.last_synced_at ? `, last synced ${s.last_synced_at.slice(0, 16)}` : ''
+        }`
+      );
+    }
+  }
+
+  lines.push('\nRECENT DAILY HEALTH DATA (last 14 days, chronological):');
+  if (recent.length === 0) {
+    lines.push('- No daily observations logged yet.');
+  } else {
+    for (const d of recent) {
+      const parts: string[] = [d.date];
+      if (d.whoop_recovery !== null) parts.push(`WhoopRec=${d.whoop_recovery}%`);
+      if (d.oura_readiness !== null) parts.push(`OuraReady=${d.oura_readiness}`);
+      if (d.combined_hrv !== null) parts.push(`HRV=${d.combined_hrv}ms`);
+      if (d.whoop_rhr !== null || d.oura_rhr !== null) {
+        parts.push(`RHR=${d.whoop_rhr ?? d.oura_rhr}bpm`);
+      }
+      if (d.combined_sleep_hrs !== null) parts.push(`Sleep=${d.combined_sleep_hrs}h`);
+      if (d.whoop_strain !== null) parts.push(`Strain=${d.whoop_strain}`);
+      if (d.energy_level !== null) parts.push(`Energy=${d.energy_level}/10`);
+      if (d.focus_level !== null) parts.push(`Focus=${d.focus_level}/10`);
+      if (d.camera_posture !== null) parts.push(`Posture=${d.camera_posture}`);
+      if (d.note) parts.push(`Note="${d.note}"`);
+      lines.push(`- ${parts.join(' | ')}`);
+    }
+  }
+
+  lines.push('\nEXPERIMENTS:');
+  if (experiments.length === 0) {
+    lines.push('- No experiments created yet.');
+  } else {
+    for (const exp of experiments) {
+      const impact = computeExperimentImpact(exp, dailySummaries, logs);
+      const metricSummary = impact.metrics
+        .map((m) => {
+          if (m.duringAvg === null) return `${m.label}: no data`;
+          const deltaStr =
+            m.delta !== null ? ` (${m.delta >= 0 ? '+' : ''}${m.delta}${m.unit} vs baseline)` : '';
+          return `${m.label}=${m.duringAvg}${m.unit}${deltaStr}`;
+        })
+        .join(', ');
+      lines.push(
+        `- [${exp.status.toUpperCase()}] "${exp.title}" (started ${exp.started_at}${
+          exp.ended_at ? `, ended ${exp.ended_at}` : ''
+        }): Hypothesis: ${exp.hypothesis || 'n/a'}. Protocol: ${exp.protocol || 'n/a'}. Impact: ${metricSummary}`
+      );
+    }
+  }
+
+  if (mediaEvents.length > 0) {
+    lines.push('\nPASSIVE WORKSPACE / CAMERA EVENTS (latest 5):');
+    for (const ev of mediaEvents.slice(0, 5)) {
+      lines.push(`- ${ev.captured_at.slice(0, 16)} [${ev.event_type}]: ${ev.summary}`);
+    }
+  }
+
+  const stats = {
+    daysInContext: recent.length,
+    activeExperiments: experiments.filter((e) => e.status === 'active').length,
+    connectedSources: sources.filter((s) => s.status === 'connected').map((s) => s.provider),
+    avgEnergy: avg(recent.map((d) => d.energy_level)),
+    avgWhoopRecovery: avg(recent.map((d) => d.whoop_recovery)),
+    avgOuraReadiness: avg(recent.map((d) => d.oura_readiness)),
+    avgHrv: avg(recent.map((d) => d.combined_hrv)),
+    avgSleepHrs: avg(recent.map((d) => d.combined_sleep_hrs)),
+  };
+
+  return { text: lines.join('\n'), stats };
+}

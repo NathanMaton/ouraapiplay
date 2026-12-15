@@ -1,0 +1,455 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  Activity,
+  Camera,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  RefreshCw,
+  Upload,
+  Unplug,
+  Sparkles,
+} from 'lucide-react';
+import type { HealthSource, MediaEvent } from '@/lib/types';
+
+interface SourcesTabProps {
+  sources: HealthSource[];
+  mediaEvents: MediaEvent[];
+  oauthConfig: {
+    whoopOAuthEnabled: boolean;
+    ouraOAuthEnabled: boolean;
+    appUrl: string;
+  };
+  onConnectOuraToken: (token: string) => Promise<string>;
+  onStartOuraOAuth: () => Promise<void>;
+  onSyncOura: () => Promise<string>;
+  onConnectWhoopToken: (token: string) => Promise<string>;
+  onStartWhoopOAuth: () => Promise<void>;
+  onSyncWhoop: () => Promise<string>;
+  onImportWhoopCsv: (csv: string) => Promise<string>;
+  onDisconnect: (provider: string) => Promise<void>;
+  onSendTestCameraEvent: () => Promise<string>;
+}
+
+export function SourcesTab({
+  sources,
+  mediaEvents,
+  oauthConfig,
+  onConnectOuraToken,
+  onStartOuraOAuth,
+  onSyncOura,
+  onConnectWhoopToken,
+  onStartWhoopOAuth,
+  onSyncWhoop,
+  onImportWhoopCsv,
+  onDisconnect,
+  onSendTestCameraEvent,
+}: SourcesTabProps) {
+  const whoop = sources.find((s) => s.provider === 'whoop');
+  const oura = sources.find((s) => s.provider === 'oura');
+
+  const [ouraToken, setOuraToken] = useState('');
+  const [whoopToken, setWhoopToken] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const whoopRedirect = `${oauthConfig.appUrl}/api/integrations/whoop/oauth/callback`;
+  const ouraRedirect = `${oauthConfig.appUrl}/api/integrations/oura/oauth/callback`;
+
+  function copyText(label: string, val: string) {
+    navigator.clipboard.writeText(val);
+    setCopied(label);
+    setTimeout(() => setCopied(null), 2000);
+  }
+
+  async function run(key: string, fn: () => Promise<string | void>) {
+    setBusy(key);
+    setFeedback(null);
+    try {
+      const msg = await fn();
+      if (msg) setFeedback({ kind: 'ok', text: msg });
+    } catch (e) {
+      setFeedback({ kind: 'err', text: e instanceof Error ? e.message : 'Action failed' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {feedback && (
+        <div
+          className={`rounded-xl px-4 py-3 text-xs border ${
+            feedback.kind === 'ok'
+              ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+              : 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* WHOOP CARD */}
+        <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <Activity className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-white">Whoop (API v2)</h3>
+                <p className="text-xs text-slate-400">Recovery %, HRV, Resting HR, Strain &amp; Sleep</p>
+              </div>
+            </div>
+            <StatusPill status={whoop?.status || 'disconnected'} />
+          </div>
+
+          {whoop?.status === 'connected' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#0a0d12] border border-[#242e40] px-3.5 py-2.5 text-xs">
+              <span className="text-slate-400">
+                Last synced:{' '}
+                <span className="text-slate-200">
+                  {whoop.last_synced_at ? new Date(whoop.last_synced_at).toLocaleString() : 'Never'}
+                </span>
+              </span>
+              <div className="flex gap-2">
+                {whoop.auth_type !== 'import' && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => run('whoop-sync', onSyncWhoop)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-medium"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${busy === 'whoop-sync' ? 'animate-spin' : ''}`} />
+                    Sync 30d
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    run('whoop-disc', async () => {
+                      await onDisconnect('whoop');
+                      return 'Whoop disconnected.';
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-medium"
+                >
+                  <Unplug className="w-3 h-3" /> Disconnect
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Option 1: OAuth 2.0 */}
+          <div className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-white">1. Connect via Whoop OAuth 2.0</span>
+              <a
+                href="https://developer.whoop.com"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] text-emerald-400 hover:underline"
+              >
+                Whoop Developer Portal <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+            {oauthConfig.whoopOAuthEnabled ? (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => run('whoop-oauth', onStartWhoopOAuth)}
+                className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition"
+              >
+                Sign in with Whoop
+              </button>
+            ) : (
+              <div className="space-y-2 text-[11px] text-slate-400">
+                <p>
+                  Create an OAuth app at <span className="text-slate-200">developer.whoop.com</span>, set the Redirect URI below, and add{' '}
+                  <code className="text-emerald-300">WHOOP_CLIENT_ID</code> &amp;{' '}
+                  <code className="text-emerald-300">WHOOP_CLIENT_SECRET</code> in Vercel env vars:
+                </p>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 truncate rounded-lg bg-[#11161f] border border-[#242e40] px-2.5 py-1.5 text-[11px] text-slate-200">
+                    {whoopRedirect}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => copyText('whoop', whoopRedirect)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#171e2b] text-slate-200"
+                  >
+                    <Copy className="w-3 h-3" />
+                    {copied === 'whoop' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Option 2: Direct Token or CSV Export */}
+          <div className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 space-y-3">
+            <div className="text-xs font-semibold text-white">
+              2. Quick Connect (Access Token or CSV Export)
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={whoopToken}
+                onChange={(e) => setWhoopToken(e.target.value)}
+                placeholder="Paste Whoop OAuth access token..."
+                className="flex-1 rounded-xl bg-[#11161f] border border-[#242e40] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              />
+              <button
+                type="button"
+                disabled={busy !== null || !whoopToken.trim()}
+                onClick={() =>
+                  run('whoop-tok', async () => {
+                    const msg = await onConnectWhoopToken(whoopToken.trim());
+                    setWhoopToken('');
+                    return msg;
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-[#171e2b] hover:bg-[#1f293b] border border-[#2c3850] text-xs font-medium text-white disabled:opacity-50"
+              >
+                {busy === 'whoop-tok' ? 'Syncing...' : 'Connect'}
+              </button>
+            </div>
+            <label className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl border border-dashed border-[#2c3850] hover:border-emerald-500/50 text-xs text-slate-300 cursor-pointer transition">
+              <Upload className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Upload Whoop physiological_cycles.csv export</span>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    const text = String(reader.result || '');
+                    run('whoop-csv', () => onImportWhoopCsv(text));
+                  };
+                  reader.readAsText(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* OURA CARD */}
+        <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-white">Oura Ring (API v2)</h3>
+                <p className="text-xs text-slate-400">Readiness, Sleep Score, HRV, RHR &amp; Activity</p>
+              </div>
+            </div>
+            <StatusPill status={oura?.status || 'disconnected'} />
+          </div>
+
+          {oura?.status === 'connected' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#0a0d12] border border-[#242e40] px-3.5 py-2.5 text-xs">
+              <span className="text-slate-400">
+                Last synced:{' '}
+                <span className="text-slate-200">
+                  {oura.last_synced_at ? new Date(oura.last_synced_at).toLocaleString() : 'Never'}
+                </span>
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => run('oura-sync', onSyncOura)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 font-medium"
+                >
+                  <RefreshCw className={`w-3 h-3 ${busy === 'oura-sync' ? 'animate-spin' : ''}`} />
+                  Sync 30d
+                </button>
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    run('oura-disc', async () => {
+                      await onDisconnect('oura');
+                      return 'Oura disconnected.';
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-medium"
+                >
+                  <Unplug className="w-3 h-3" /> Disconnect
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Option 1: Personal Access Token */}
+          <div className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-white">1. Personal Access Token (Fastest)</span>
+              <a
+                href="https://cloud.ouraring.com/personal-access-tokens"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] text-sky-400 hover:underline"
+              >
+                Create Oura Token <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              Generate a token at Oura Cloud and paste it below. Health Lab encrypts it with AES-256-GCM and syncs your last 30 days immediately.
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={ouraToken}
+                onChange={(e) => setOuraToken(e.target.value)}
+                placeholder="Paste Oura Personal Access Token..."
+                className="flex-1 rounded-xl bg-[#11161f] border border-[#242e40] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+              />
+              <button
+                type="button"
+                disabled={busy !== null || !ouraToken.trim()}
+                onClick={() =>
+                  run('oura-tok', async () => {
+                    const msg = await onConnectOuraToken(ouraToken.trim());
+                    setOuraToken('');
+                    return msg;
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs disabled:opacity-50"
+              >
+                {busy === 'oura-tok' ? 'Syncing...' : 'Connect & Sync'}
+              </button>
+            </div>
+          </div>
+
+          {/* Option 2: Oura OAuth */}
+          <div className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 space-y-2">
+            <div className="text-xs font-semibold text-white">2. Oura OAuth 2.0 (Optional)</div>
+            {oauthConfig.ouraOAuthEnabled ? (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => run('oura-oauth', onStartOuraOAuth)}
+                className="w-full py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-200 font-semibold text-xs transition"
+              >
+                Sign in with Oura OAuth
+              </button>
+            ) : (
+              <div className="flex items-center gap-2">
+                <code className="flex-1 truncate rounded-lg bg-[#11161f] border border-[#242e40] px-2.5 py-1.5 text-[11px] text-slate-300">
+                  {ouraRedirect}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => copyText('oura', ouraRedirect)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#171e2b] text-slate-200 text-[11px]"
+                >
+                  <Copy className="w-3 h-3" />
+                  {copied === 'oura' ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* PASSIVE CAMERA & FUTURE SOURCES CARD */}
+      <div className="rounded-2xl bg-[#11161f] border border-violet-500/30 p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-violet-400">
+              <Camera className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                Workspace Camera Feeds &amp; Passive Sensors (Phase 2 Ready)
+              </h3>
+              <p className="text-xs text-slate-400">
+                The unified <code className="text-violet-300">hl_observations</code> +{' '}
+                <code className="text-violet-300">hl_media_events</code> data model already accepts passive camera &amp; environment streams via{' '}
+                <code className="text-violet-300">POST /api/ingest/passive</code>.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => run('cam-test', onSendTestCameraEvent)}
+            className="px-3.5 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 text-xs font-semibold transition"
+          >
+            {busy === 'cam-test' ? 'Sending...' : 'Send Test Camera Event'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <pre className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 text-[11px] text-slate-300 overflow-x-auto">
+{`POST ${oauthConfig.appUrl}/api/ingest/passive
+Authorization: Bearer <supabase_access_token>
+
+{
+  "provider": "camera",
+  "category": "passive_camera",
+  "event_type": "posture",
+  "summary": "2h desk block, natural daylight 450 lux",
+  "observations": [
+    { "domain": "vision_event", "metric_key": "workspace_posture_score", "value_num": 86, "unit": "/100" },
+    { "domain": "vision_event", "metric_key": "desk_presence_min", "value_num": 120, "unit": "min" }
+  ]
+}`}
+          </pre>
+
+          <div className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 space-y-2">
+            <div className="text-xs font-semibold text-slate-200">Recent Passive Events</div>
+            {mediaEvents.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                No passive camera events ingested yet. Click &ldquo;Send Test Camera Event&rdquo; to verify the pipeline end to end.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-44 overflow-y-auto">
+                {mediaEvents.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="rounded-lg bg-[#11161f] border border-[#242e40] p-2.5 text-xs space-y-0.5"
+                  >
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-violet-300">{ev.event_type}</span>
+                      <span className="text-slate-500">{ev.captured_at.slice(0, 16).replace('T', ' ')}</span>
+                    </div>
+                    <div className="text-slate-300">{ev.summary}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatusPill({ status }: { status: string }) {
+  const connected = status === 'connected';
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+        connected
+          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+          : 'bg-slate-800 text-slate-400 border border-slate-700'
+      }`}
+    >
+      {connected && <CheckCircle2 className="w-3 h-3" />}
+      {connected ? 'Connected' : 'Not connected'}
+    </span>
+  );
+}
