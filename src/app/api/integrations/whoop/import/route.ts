@@ -3,6 +3,14 @@ import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
 import { parseWhoopCsvExport } from '@/lib/whoop';
 
+function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === 'object' && typeof (err as { message?: unknown }).message === 'string') {
+    return (err as { message: string }).message;
+  }
+  return fallback;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const { user } = await requireUser(req);
@@ -12,8 +20,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'CSV content is required' }, { status: 400 });
     }
 
+    const parsed = parseWhoopCsvExport(csv, user.id, null);
+    if (parsed.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            'No recognizable Whoop rows found. Upload physiological_cycles.csv from your Whoop data export.',
+        },
+        { status: 400 }
+      );
+    }
+
     const admin = getAdminSupabase();
-    const { data: source } = await admin
+    const { data: source, error: sourceErr } = await admin
       .from('hl_sources')
       .upsert(
         {
@@ -31,30 +50,28 @@ export async function POST(req: NextRequest) {
       )
       .select('id')
       .single();
+    if (sourceErr) throw sourceErr;
 
-    const rows = parseWhoopCsvExport(csv, user.id, source?.id ?? null);
-    if (rows.length === 0) {
-      return NextResponse.json(
-        {
-          error:
-            'No recognizable Whoop rows found. Upload physiological_cycles.csv from your Whoop data export.',
-        },
-        { status: 400 }
-      );
-    }
-
+    const rows = parsed.map((r) => ({ ...r, source_id: source?.id ?? null }));
     const { error: upsertErr } = await admin
       .from('hl_observations')
       .upsert(rows, { onConflict: 'user_id,provider,metric_key,observed_at' });
-    if (upsertErr) throw upsertErr;
+    if (upsertErr) {
+      await admin
+        .from('hl_sources')
+        .update({ status: 'error', last_error: errorMessage(upsertErr, 'CSV import failed') })
+        .eq('id', source?.id);
+      throw upsertErr;
+    }
 
-    return NextResponse.json({ ok: true, importedCount: rows.length });
+    const days = new Set(parsed.map((r) => r.recorded_date as string));
+    return NextResponse.json({ ok: true, importedCount: rows.length, importedDays: days.size });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Whoop CSV import failed' },
+      { error: errorMessage(err, 'Whoop CSV import failed') },
       { status: 400 }
     );
   }
