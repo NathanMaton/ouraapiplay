@@ -24,6 +24,7 @@ export interface DeepMetricStat {
 export interface DeepExperimentStats {
   experimentId: string;
   lagDays: 0 | 1;
+  adherenceMode: 'logged' | 'window_fallback';
   preStartDays: number;
   adheredDays: number;
   missedDays: number;
@@ -146,9 +147,6 @@ export function compareTwoGroups(treatment: number[], control: number[]) {
       const margin = tCritical95(df) * se;
       ci95Low = round1(diff - margin);
       ci95High = round1(diff + margin);
-    } else {
-      ci95Low = delta;
-      ci95High = delta;
     }
 
     const pooledVar =
@@ -236,19 +234,25 @@ export function computeDeepExperimentStats(
     const preStartVals = extractValid(preStartRows);
     const missedVals = extractValid(missedRows);
 
-    const adheredMean = adheredVals.length
-      ? round1(adheredVals.reduce((a, b) => a + b, 0) / adheredVals.length)
+    const adheredRawMean = adheredVals.length
+      ? adheredVals.reduce((a, b) => a + b, 0) / adheredVals.length
       : null;
-    const preStartMean = preStartVals.length
-      ? round1(preStartVals.reduce((a, b) => a + b, 0) / preStartVals.length)
+    const preStartRawMean = preStartVals.length
+      ? preStartVals.reduce((a, b) => a + b, 0) / preStartVals.length
       : null;
-    const missedMean = missedVals.length
-      ? round1(missedVals.reduce((a, b) => a + b, 0) / missedVals.length)
+    const missedRawMean = missedVals.length
+      ? missedVals.reduce((a, b) => a + b, 0) / missedVals.length
       : null;
+
+    const adheredMean = adheredRawMean !== null ? round1(adheredRawMean) : null;
+    const preStartMean = preStartRawMean !== null ? round1(preStartRawMean) : null;
+    const missedMean = missedRawMean !== null ? round1(missedRawMean) : null;
 
     const vsPre = compareTwoGroups(adheredVals, preStartVals);
     const deltaVsMissed =
-      adheredMean !== null && missedMean !== null ? round1(adheredMean - missedMean) : null;
+      adheredRawMean !== null && missedRawMean !== null
+        ? round1(adheredRawMean - missedRawMean)
+        : null;
 
     return {
       metric: key,
@@ -273,6 +277,7 @@ export function computeDeepExperimentStats(
   return {
     experimentId: experiment.id,
     lagDays,
+    adherenceMode: checkins.length > 0 ? 'logged' : 'window_fallback',
     preStartDays: preStartRows.length,
     adheredDays: adheredRows.length,
     missedDays: missedRows.length,

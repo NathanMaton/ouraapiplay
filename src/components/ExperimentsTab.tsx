@@ -359,7 +359,8 @@ export function ExperimentsTab({
                             </span>
                             <span>·</span>
                             <span>
-                              Adhered: <strong className="text-emerald-300">{deep?.adheredDays ?? 0}d</strong>
+                              {deep?.adherenceMode === 'window_fallback' ? 'In-window (unlogged): ' : 'Adhered: '}
+                              <strong className="text-emerald-300">{deep?.adheredDays ?? 0}d</strong>
                             </span>
                             <span>·</span>
                             <span>

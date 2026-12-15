@@ -175,3 +175,32 @@ test('compareMetricByCondition and executeCoachTool analyze threshold conditions
   );
   assert.equal((cmpToolRes.comparison as { delta: number }).delta, 21);
 });
+
+test('zero-variance groups do not fabricate Welch 95% CI and exact experiment title wins over newer substring', () => {
+  const constantDays: DailySummary[] = [
+    makeDay('2026-12-01', { combined_hrv: 50 }),
+    makeDay('2026-12-02', { combined_hrv: 50 }),
+    makeDay('2026-12-03', { combined_hrv: 50 }),
+    makeDay('2026-12-06', { combined_hrv: 60 }),
+    makeDay('2026-12-07', { combined_hrv: 60 }),
+    makeDay('2026-12-08', { combined_hrv: 60 }),
+  ];
+  const logs: ExperimentLog[] = [
+    makeLog('2026-12-06', 'exp-1', true),
+    makeLog('2026-12-07', 'exp-1', true),
+    makeLog('2026-12-08', 'exp-1', true),
+  ];
+  const stats = computeDeepExperimentStats(sampleExp, constantDays, logs, { lagDays: 0 });
+  const hrv = stats.metrics.find((m) => m.metric === 'hrv_ms')!;
+  assert.equal(hrv.ci95Low, null);
+  assert.equal(hrv.ci95High, null);
+  assert.equal(hrv.notable, false);
+
+  const newerExp: Experiment = { ...sampleExp, id: 'exp-2', title: 'Mouth tape nightly v2' };
+  const toolRes = executeCoachTool(
+    'analyze_experiment',
+    { experiment_query: 'Mouth tape nightly' },
+    { dailySummaries: constantDays, experiments: [newerExp, sampleExp], logs }
+  );
+  assert.equal((toolRes.experiment as { id: string }).id, 'exp-1');
+});
