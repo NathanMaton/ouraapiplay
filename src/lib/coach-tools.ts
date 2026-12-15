@@ -118,8 +118,21 @@ export function executeCoachTool(
       .map((d) => ({ date: d.date, value: getter(d) }))
       .filter((p): p is { date: string; value: number } => p.value !== null && Number.isFinite(p.value));
 
+    const earliestLoaded = ctx.dailySummaries[0]?.date ?? null;
+    const latestLoaded = ctx.dailySummaries[ctx.dailySummaries.length - 1]?.date ?? null;
+    const truncatedByLoadedWindow = Boolean(startDate && earliestLoaded && startDate < earliestLoaded);
+
     if (points.length === 0) {
-      return { metric, count: 0, points: [], note: 'No recorded values in this date range.' };
+      return {
+        metric,
+        count: 0,
+        points: [],
+        loadedDateRange: { earliest: earliestLoaded, latest: latestLoaded },
+        truncatedByLoadedWindow,
+        note: truncatedByLoadedWindow
+          ? `No recorded values in this date range (loaded history begins ${earliestLoaded}).`
+          : 'No recorded values in this date range.',
+      };
     }
 
     const mean = Math.round((points.reduce((a, b) => a + b.value, 0) / points.length) * 10) / 10;
@@ -132,6 +145,8 @@ export function executeCoachTool(
       count: points.length,
       startDate: points[0].date,
       endDate: points[points.length - 1].date,
+      loadedDateRange: { earliest: earliestLoaded, latest: latestLoaded },
+      truncatedByLoadedWindow,
       mean,
       high,
       low,
@@ -145,6 +160,7 @@ export function executeCoachTool(
     const lagDays: 0 | 1 = Number(args.lag_days) === 1 ? 1 : 0;
     const exp =
       ctx.experiments.find((e) => e.id.toLowerCase() === query) ||
+      ctx.experiments.find((e) => e.title.trim().toLowerCase() === query) ||
       ctx.experiments.find((e) => e.title.toLowerCase().includes(query)) ||
       (query === '' ? ctx.experiments.find((e) => e.status === 'active') : undefined);
 
@@ -180,6 +196,10 @@ export function executeCoachTool(
       return { error: 'Invalid operator or threshold.' };
     }
     return {
+      loadedDateRange: {
+        earliest: ctx.dailySummaries[0]?.date ?? null,
+        latest: ctx.dailySummaries[ctx.dailySummaries.length - 1]?.date ?? null,
+      },
       comparison: compareMetricByCondition(ctx.dailySummaries, {
         conditionMetric,
         operator,
