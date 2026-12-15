@@ -166,7 +166,7 @@ export function AuthGate() {
         </div>
 
         <p className="text-center text-[11px] text-slate-500">
-          Uses your existing Health Tracker Supabase account. All wearable tokens are encrypted at rest.
+          Your wearable tokens are encrypted at rest.
         </p>
       </div>
     </div>

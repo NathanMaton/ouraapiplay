@@ -11,13 +11,20 @@ export interface OuraCredentials {
   auth_type: 'pat' | 'oauth2';
 }
 
+export function ouraTokenErrorMessage(status: number): string {
+  if (status === 401 || status === 403) {
+    return 'Oura rejected that token: it is invalid, expired, or revoked. Create a new Personal Access Token in Oura Cloud and paste it again.';
+  }
+  if (status === 429) return 'Oura is rate limiting requests right now. Wait a minute and try again.';
+  return `Could not verify the token with Oura (HTTP ${status}). Try again in a minute.`;
+}
+
 export async function verifyOuraToken(accessToken: string): Promise<{ id: string; email?: string }> {
   const res = await fetch(`${OURA_API_BASE}/personal_info`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) {
-    const txt = await res.text().catch(() => '');
-    throw new Error(`Oura token verification failed (${res.status}): ${txt.slice(0, 180)}`);
+    throw new Error(ouraTokenErrorMessage(res.status));
   }
   const data = (await res.json()) as { id?: string; email?: string };
   return { id: data.id || 'oura-user', email: data.email };
