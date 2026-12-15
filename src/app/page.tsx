@@ -72,10 +72,13 @@ export default function HomePage() {
 function Dashboard({ session }: { session: Session }) {
   const [tab, setTab] = useState(() => getDashboardTab(new URL(window.location.href)));
   const [data, setData] = useState<DashboardData | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [messages, setMessages] = useState<ChatMessage[] | null>(null);
+  const [loadingDashboard, setLoadingDashboard] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [loadingChat, setLoadingChat] = useState(true);
+  const [chatError, setChatError] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+  const loading = loadingDashboard || loadingChat;
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -122,23 +125,34 @@ function Dashboard({ session }: { session: Session }) {
     [session?.access_token]
   );
 
-  const loadAll = useCallback(async () => {
-    if (!session?.access_token) return;
-    setLoading(true);
+  const loadDashboard = useCallback(async () => {
+    setLoadingDashboard(true);
     setLoadError(false);
     try {
-      const [dash, chat] = await Promise.all([
-        apiFetch('/api/dashboard'),
-        apiFetch('/api/chat'),
-      ]);
-      setData(dash);
-      setMessages(chat.messages || []);
+      setData(await apiFetch('/api/dashboard'));
     } catch {
       setLoadError(true);
     } finally {
-      setLoading(false);
+      setLoadingDashboard(false);
     }
-  }, [apiFetch, session?.access_token]);
+  }, [apiFetch]);
+
+  const loadChat = useCallback(async () => {
+    setLoadingChat(true);
+    setChatError(false);
+    try {
+      const chat = await apiFetch('/api/chat');
+      setMessages(chat.messages || []);
+    } catch {
+      setChatError(true);
+    } finally {
+      setLoadingChat(false);
+    }
+  }, [apiFetch]);
+
+  const loadAll = useCallback(async () => {
+    await Promise.all([loadDashboard(), loadChat()]);
+  }, [loadDashboard, loadChat]);
 
   useEffect(() => {
     if (session?.access_token) {
@@ -227,7 +241,7 @@ function Dashboard({ session }: { session: Session }) {
         {loadError && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-2 text-sm text-rose-200">
             <span role="alert">Couldn’t load your Health Lab data. Check your connection and try again.</span>
-            <button type="button" onClick={loadAll} className="min-h-11 rounded-lg bg-rose-500/20 px-3 font-medium">
+            <button type="button" onClick={loadDashboard} className="min-h-11 rounded-lg bg-rose-500/20 px-3 font-medium">
               Try again
             </button>
           </div>
@@ -260,14 +274,31 @@ function Dashboard({ session }: { session: Session }) {
           />
         )}
 
-        {data && tab === 'chat' && (
+        {tab === 'chat' && chatError && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-2 text-sm text-rose-200">
+            <span role="alert">Couldn’t load your chat history.</span>
+            <button type="button" onClick={loadChat} className="min-h-11 rounded-lg bg-rose-500/20 px-3 font-medium">
+              Retry chat history
+            </button>
+          </div>
+        )}
+
+        {tab === 'chat' && !messages && !chatError && (
+          <div role="status" className="rounded-xl border border-[#242e40] bg-[#11161f] px-4 py-6 text-sm text-slate-300">
+            Loading your chat history...
+          </div>
+        )}
+
+        {tab === 'chat' && messages && (
           <ChatTab
             messages={messages}
-            daysCount={data.dailySummaries.length}
-            activeExpCount={data.experiments.filter((e) => e.status === 'active').length}
-            connectedProviders={data.sources
-              .filter((s) => s.status === 'connected')
-              .map((s) => s.display_name)}
+            context={data ? {
+              daysCount: data.dailySummaries.length,
+              activeExpCount: data.experiments.filter((e) => e.status === 'active').length,
+              connectedProviders: data.sources
+                .filter((s) => s.status === 'connected')
+                .map((s) => s.display_name),
+            } : undefined}
             onSendMessage={async (text) => {
               const optimistic: ChatMessage = {
                 id: `temp-${Date.now()}`,
@@ -277,15 +308,15 @@ function Dashboard({ session }: { session: Session }) {
                 context_snapshot: {},
                 created_at: new Date().toISOString(),
               };
-              setMessages((prev) => [...prev, optimistic]);
+              setMessages((prev) => [...(prev ?? []), optimistic]);
               const res = await apiFetch('/api/chat', {
                 method: 'POST',
                 body: JSON.stringify({ message: text, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
               });
               if (res.message) {
-                setMessages((prev) => [...prev, res.message]);
+                setMessages((prev) => [...(prev ?? []), res.message]);
               } else {
-                await loadAll();
+                await loadChat();
               }
             }}
             onClearChat={async () => {

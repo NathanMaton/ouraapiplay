@@ -6,9 +6,11 @@ import type { ChatMessage } from '@/lib/types';
 
 interface ChatTabProps {
   messages: ChatMessage[];
-  daysCount: number;
-  activeExpCount: number;
-  connectedProviders: string[];
+  context?: {
+    daysCount: number;
+    activeExpCount: number;
+    connectedProviders: string[];
+  };
   onSendMessage: (text: string) => Promise<void>;
   onClearChat: () => Promise<void>;
 }
@@ -46,9 +48,7 @@ function renderFormattedText(text: string) {
 
 export function ChatTab({
   messages,
-  daysCount,
-  activeExpCount,
-  connectedProviders,
+  context,
   onSendMessage,
   onClearChat,
 }: ChatTabProps) {
@@ -89,9 +89,9 @@ export function ChatTab({
           <span className="font-semibold text-white">Health &amp; Experiment Coach</span>
           <span className="text-slate-500">·</span>
           <span className="text-slate-400">
-            {daysCount} days in context · {activeExpCount} active experiment
-            {activeExpCount === 1 ? '' : 's'}
-            {connectedProviders.length > 0 ? ` · ${connectedProviders.join(', ')}` : ''}
+            {context
+              ? `${context.daysCount} days in context · ${context.activeExpCount} active experiment${context.activeExpCount === 1 ? '' : 's'}${context.connectedProviders.length > 0 ? ` · ${context.connectedProviders.join(', ')}` : ''}`
+              : 'Health context unavailable'}
           </span>
         </div>
         {messages.length > 0 && (
