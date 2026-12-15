@@ -412,6 +412,21 @@ function Dashboard({ session }: { session: Session }) {
               await loadAll();
               return `Imported ${res.importedNights ?? 0} CPAP nights (${res.firstNight} to ${res.lastNight}) from ${res.formatLabel}.`;
             }}
+            onConnectMyAir={async (email, password) => {
+              const res = await apiFetch('/api/integrations/cpap/myair/connect', {
+                method: 'POST',
+                body: JSON.stringify({ email, password }),
+              });
+              await loadAll();
+              return res.importedNights
+                ? `Connected myAir and imported ${res.importedNights} nights (${res.firstNight} to ${res.lastNight}). New nights sync every morning.`
+                : 'Connected myAir. No nights with therapy found yet; new nights sync every morning.';
+            }}
+            onSyncMyAir={async () => {
+              const res = await apiFetch('/api/integrations/cpap/myair/sync', { method: 'POST' });
+              await loadAll();
+              return `Synced ${res.importedNights ?? 0} myAir nights${res.lastNight ? ` (latest ${res.lastNight})` : ''}.`;
+            }}
             onDisconnect={async (provider) => {
               await apiFetch(`/api/sources?provider=${encodeURIComponent(provider)}`, {
                 method: 'DELETE',
