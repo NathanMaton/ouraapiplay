@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encryptJson, decryptJson, signOAuthState, verifyOAuthState } from '../src/lib/crypto';
-import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar } from '../src/lib/analytics';
+import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar, hasWearableData } from '../src/lib/analytics';
+import { ouraTokenErrorMessage } from '../src/lib/oura';
 import { isCalendarDate, localDate } from '../src/lib/dates';
 import { parseWhoopCsvExport } from '../src/lib/whoop';
 import type { Experiment, ExperimentLog, HealthObservation, HealthSource } from '../src/lib/types';
@@ -230,4 +231,27 @@ test('check-in dates must be real dates and default to the user’s calendar day
   const instant = new Date('2026-12-01T01:00:00Z');
   instant.getTimezoneOffset = () => 480;
   assert.equal(localDate(instant), '2026-11-30');
+});
+
+test('hasWearableData ignores check-in-only days', () => {
+  const blank = buildDailySummaries([], []);
+  assert.equal(hasWearableData(blank), false);
+  const checkinOnly = buildDailySummaries([], [
+    {
+      id: 'l1', user_id: 'u', experiment_id: null, log_date: '2026-12-15', adhered: null,
+      energy_level: 7, focus_level: 7, mood_level: 7, tags: [], note: '',
+      created_at: '2026-12-15T18:00:00Z',
+    },
+  ]);
+  assert.equal(checkinOnly.length, 1);
+  assert.equal(hasWearableData(checkinOnly), false);
+  assert.equal(hasWearableData([{ ...checkinOnly[0], oura_readiness: 80 }]), true);
+  assert.equal(hasWearableData([{ ...checkinOnly[0], oura_activity_score: 70 }]), true);
+});
+
+test('ouraTokenErrorMessage gives a readable message without upstream JSON', () => {
+  const msg = ouraTokenErrorMessage(401);
+  assert.match(msg, /invalid, expired, or revoked/);
+  assert.ok(!msg.includes('{'));
+  assert.match(ouraTokenErrorMessage(500), /HTTP 500/);
 });

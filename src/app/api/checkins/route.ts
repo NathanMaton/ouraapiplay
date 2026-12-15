@@ -120,7 +120,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to save check-in' },
+      {
+        error:
+          err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+            ? err.message
+            : 'Failed to save check-in',
+      },
       { status: 400 }
     );
   }

@@ -9,6 +9,14 @@ import type {
   MetricDelta,
 } from './types';
 
+export function hasWearableData(summaries: DailySummary[]): boolean {
+  return summaries.some((d) =>
+    Object.entries(d).some(
+      ([key, value]) => (key.startsWith('whoop_') || key.startsWith('oura_')) && value !== null
+    )
+  );
+}
+
 function mean(nums: Array<number | null | undefined>): number | null {
   const valid = nums.filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
   if (valid.length === 0) return null;

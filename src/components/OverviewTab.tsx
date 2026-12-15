@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import { Sparkles, CheckCircle2, Trash2, Zap, Heart, Moon, Flame, Activity } from 'lucide-react';
 import { localDate } from '@/lib/dates';
+import { hasWearableData } from '@/lib/analytics';
 import type { DailySummary, Experiment } from '@/lib/types';
 
 interface OverviewTabProps {
@@ -104,7 +105,7 @@ export function OverviewTab({
 
   return (
     <div className="space-y-6">
-      {dailySummaries.length === 0 ? (
+      {!hasWearableData(dailySummaries) ? (
         <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-base font-semibold text-white">No wearable data synced yet</h2>
@@ -285,7 +286,7 @@ export function OverviewTab({
               <p className="text-xs text-slate-400">Combined across Whoop and Oura</p>
             </div>
             <div className="h-52">
-              {chartData.length > 0 ? (
+              {chartData.some((d) => d.combined_hrv !== null || d.combined_sleep_hrs !== null) ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
