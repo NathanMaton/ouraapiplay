@@ -272,6 +272,9 @@ export function parseResmedStrEdf(bytes: Uint8Array): CpapImportResult {
     });
   }
 
+  if (signals.some((s) => !Number.isInteger(s.samplesPerRecord) || s.samplesPerRecord <= 0 || s.samplesPerRecord > 10000)) {
+    throw new Error('STR.edf header is malformed.');
+  }
   const recordSamples = signals.reduce((a, s) => a + s.samplesPerRecord, 0);
   const recordBytes = recordSamples * 2;
   const available = Math.floor((bytes.length - headerBytes) / recordBytes);
