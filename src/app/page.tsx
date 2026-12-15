@@ -20,6 +20,7 @@ import type {
   DailySummary,
   Experiment,
   ExperimentImpact,
+  ExperimentLog,
   HealthSource,
   MediaEvent,
 } from '@/lib/types';
@@ -35,6 +36,7 @@ interface DashboardData {
   healthTracker: HealthTrackerDay[] | null;
   experiments: Experiment[];
   impacts: ExperimentImpact[];
+  logs: ExperimentLog[];
   mediaEvents: MediaEvent[];
   hasSampleData: boolean;
   oauthConfig: {
@@ -259,6 +261,8 @@ function Dashboard({ session }: { session: Session }) {
         {data && tab === 'overview' && (
           <OverviewTab
             dailySummaries={data.dailySummaries}
+            sources={data.sources}
+            logs={data.logs || []}
             healthTracker={data.healthTracker}
             experiments={data.experiments}
             hasSampleData={data.hasSampleData}

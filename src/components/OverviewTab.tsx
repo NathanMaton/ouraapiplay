@@ -17,12 +17,16 @@ import {
 import { Sparkles, CheckCircle2, Trash2, Zap, Heart, Moon, Flame, Activity, Wind } from 'lucide-react';
 import { localDate } from '@/lib/dates';
 import { hasOuraData, hasWearableData, hasWhoopData } from '@/lib/analytics';
+import { buildMorningBrief } from '@/lib/morning-brief';
 import type { HealthTrackerDay } from '@/lib/health-tracker';
-import type { DailySummary, Experiment } from '@/lib/types';
+import type { DailySummary, Experiment, ExperimentLog, HealthSource } from '@/lib/types';
 import { HealthTrackerActivity } from './HealthTrackerActivity';
+import { MorningBriefCard } from './MorningBriefCard';
 
 interface OverviewTabProps {
   dailySummaries: DailySummary[];
+  sources: HealthSource[];
+  logs: ExperimentLog[];
   healthTracker: HealthTrackerDay[] | null;
   experiments: Experiment[];
   hasSampleData: boolean;
@@ -42,6 +46,8 @@ interface OverviewTabProps {
 
 export function OverviewTab({
   dailySummaries,
+  sources,
+  logs,
   healthTracker,
   experiments,
   hasSampleData,
@@ -72,6 +78,14 @@ export function OverviewTab({
 
   const visible = dailySummaries.slice(-range);
   const latest = visible[visible.length - 1] || null;
+  const morningBrief = buildMorningBrief({
+    dailySummaries,
+    sources,
+    experiments,
+    logs,
+    healthTracker,
+    today,
+  });
   const showOura = hasOuraData(dailySummaries);
   const showWhoop = hasWhoopData(dailySummaries);
   const hrvSleepSubtitle =
@@ -185,6 +199,17 @@ export function OverviewTab({
           </button>
         </div>
       ) : null}
+
+      {hasWearableData(dailySummaries) && (
+        <MorningBriefCard
+          brief={morningBrief}
+          onJumpToCheckin={() => {
+            document
+              .getElementById('daily-checkin-card')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }}
+        />
+      )}
 
       {/* Latest Vitals Strip */}
       <div className={`grid grid-cols-2 sm:grid-cols-3 ${showOura ? 'lg:grid-cols-6' : 'lg:grid-cols-5'} gap-3`}>
@@ -416,7 +441,7 @@ export function OverviewTab({
         </div>
 
         {/* Daily Energy & Experiment Check-in */}
-        <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5 h-fit space-y-4">
+        <div id="daily-checkin-card" className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5 h-fit space-y-4">
           <div>
             <h3 className="text-sm font-semibold text-white">Daily Energy Check-in</h3>
             <p className="text-xs text-slate-400">
