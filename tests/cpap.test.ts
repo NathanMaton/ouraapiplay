@@ -86,9 +86,27 @@ test('parseCpapCsv reads a myAir nightly CSV', () => {
   assert.equal(result.nights[0].nightOf, '2026-12-13');
   assert.equal(result.nights[0].usageHours, 7.2);
   assert.equal(result.nights[0].ahi, 1.8);
-  assert.equal(result.nights[0].leak95, null);
-  assert.equal(result.nights[0].leakMedian, 9.6);
+  assert.equal(result.nights[0].leak95, 9.6);
+  assert.equal(result.nights[0].leakMedian, null);
   assert.equal(result.nights[0].myairScore, 96);
+});
+
+test('parseCpapCsv handles semicolon files with decimal commas and day-first dates', () => {
+  const csv = 'Date;Usage hours;Events per hour;Leak (L/min)\n13/12/2026;7,2;1,8;9,6\n02/12/2026;6,5;2,4;12,0';
+  const result = parseCpapCsv(csv);
+  assert.deepEqual(
+    result.nights.map((n) => [n.nightOf, n.usageHours, n.ahi, n.leak95]),
+    [['2026-12-02', 6.5, 2.4, 12], ['2026-12-13', 7.2, 1.8, 9.6]]
+  );
+});
+
+test('parseResmedStrEdf rejects headers with invalid samples per record', () => {
+  const edf = buildStrEdf('2026-12-10', [{ label: 'Mask Dur', dim: 'min', physMin: 0, physMax: 1440, values: [452] }]);
+  const bad = edf.slice();
+  const pos = 256 + 216; // samples-per-record field of the only signal
+  for (let i = 0; i < 8; i++) bad[pos + i] = ' '.charCodeAt(0);
+  bad[pos] = '0'.charCodeAt(0);
+  assert.throws(() => parseResmedStrEdf(bad), /malformed/);
 });
 
 test('parseMyAirJson reads myAir sleepRecords (totalUsage minutes, leakPercentile L/min)', () => {

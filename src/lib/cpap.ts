@@ -155,6 +155,9 @@ export function parseCpapCsv(csvText: string): CpapImportResult {
     throw new Error('No recognizable CPAP columns. Expected a Date column plus AHI and usage (OSCAR Summary export or a myAir nightly CSV).');
   }
 
+  // myAir reports one leak figure, a 95th percentile; only OSCAR splits median and 95th.
+  const leakIsP95 =
+    !isOscar && leak95Idx < 0 && leakMedIdx >= 0 && !/median|med\b|50|avg|average/.test(header[leakMedIdx]);
   const usageInMinutes = usageIdx >= 0 && /min/.test(header[usageIdx]);
   const slashDates = lines.slice(1).map((l) => (splitCsvLine(l, delimiter)[dateIdx] || '').match(/^"?(\d{1,2})\/(\d{1,2})\//));
   const dayFirst =
@@ -169,8 +172,8 @@ export function parseCpapCsv(csvText: string): CpapImportResult {
       nightOf,
       usageHours: usageIdx >= 0 ? parseUsageHours(cell(usageIdx), usageInMinutes) : null,
       ahi: finite(cell(ahiIdx)),
-      leak95: finite(cell(leak95Idx)),
-      leakMedian: finite(cell(leakMedIdx)),
+      leak95: finite(cell(leakIsP95 ? leakMedIdx : leak95Idx)),
+      leakMedian: leakIsP95 ? null : finite(cell(leakMedIdx)),
       pressureMedian: finite(cell(pressMedIdx)),
       pressure95: finite(cell(press95Idx)),
       myairScore: finite(cell(scoreIdx)),
