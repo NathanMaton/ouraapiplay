@@ -11,9 +11,10 @@ export function buildLocalFallbackReply(
   const lines = [
     'The coach is in limited mode. I can summarize recorded daily metrics and active experiments, but I can’t interpret your specific question, confirm exact times, or tell what caused a change.',
   ];
-  const sampleCount = observations.filter((o) => o.metadata?.sample === true).length;
+  const sampleCount = observations.filter((o) => o.metadata?.sample === true).length
+    + logs.filter((log) => log.tags?.includes('sample')).length;
   if (sampleCount > 0) {
-    lines.push(sampleCount === observations.length && !logs.some((log) => !log.tags?.includes('sample'))
+    lines.push(sampleCount === observations.length + logs.length
       ? 'The recorded data shown here is demo data, not your real readings.'
       : 'The available records include both demo and non-demo data; the summary may mix them.');
   } else if (observations.length > 0 || logs.length > 0) {
@@ -52,7 +53,8 @@ export function buildLocalFallbackReply(
         const delta = m.delta === null ? '' : ` (${m.delta >= 0 ? '+' : ''}${m.delta}${m.unit} vs baseline)`;
         return `${m.label}: ${m.duringAvg}${m.unit}${delta}`;
       });
-      return `- **${exp.title}**: ${deltas.join(', ') || 'Collecting more baseline/adherence days.'}`;
+      const demo = logs.some((log) => log.experiment_id === exp.id && log.tags?.includes('sample'));
+      return `- **${exp.title}**${demo ? ' (includes demo experiment logs)' : ''}: ${deltas.join(', ') || 'Collecting more baseline/adherence days.'}`;
     });
     lines.push(`**Active experiment readouts:**\n${readouts.join('\n')}`);
   }

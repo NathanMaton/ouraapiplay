@@ -132,6 +132,19 @@ test('coach fallback uses seven recorded days and describes limits and demo prov
   assert.match(reply, /can’t interpret your specific question/);
   assert.match(reply, /demo data, not your real readings/);
   assert.match(reply, /No live Whoop or Oura source is connected/);
+  const sampleLog: ExperimentLog = {
+    id: 'demo', user_id: 'u', experiment_id: 'e', log_date: '2026-12-15', adhered: true,
+    energy_level: 8, focus_level: null, mood_level: null, tags: ['sample'], note: '', created_at: '',
+  };
+  const demoExperiment: Experiment = {
+    id: 'e', user_id: 'u', title: 'Demo', hypothesis: '', protocol: '',
+    target_metrics: ['energy_rating'], status: 'active', started_at: '2026-12-15',
+    ended_at: null, notes: '', created_at: '', updated_at: '',
+  };
+  const real = [{ ...observations[0], metadata: {} }];
+  const mixed = buildLocalFallbackReply(buildDailySummaries(real, [sampleLog]), [demoExperiment], [sampleLog], real, []);
+  assert.match(mixed, /both demo and non-demo/);
+  assert.ok(mixed.includes('**Demo** (includes demo experiment logs)'));
   assert.match(reply, /last 7 recorded days:\s+Energy: \*\*8\/10\*\*/);
 });
 
