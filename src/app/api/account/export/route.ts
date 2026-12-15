@@ -17,6 +17,22 @@ import type {
   MediaEvent,
 } from '@/lib/types';
 
+const PAGE_SIZE = 1000;
+
+async function fetchAllPages<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const batch = (data || []) as T[];
+    all.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+  }
+  return all;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { user } = await requireUser(req);
@@ -27,46 +43,58 @@ export async function GET(req: NextRequest) {
     }
 
     const admin = getAdminSupabase();
-    const [sourcesRes, obsRes, expsRes, logsRes, chatRes, mediaRes] = await Promise.all([
-      admin.from('hl_sources').select('*').eq('user_id', user.id).order('provider'),
-      admin
-        .from('hl_observations')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('recorded_date', { ascending: true })
-        .order('observed_at', { ascending: true })
-        .limit(10000),
-      admin
-        .from('hl_experiments')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('started_at', { ascending: true }),
-      admin
-        .from('hl_experiment_logs')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('log_date', { ascending: true })
-        .limit(5000),
-      admin
-        .from('hl_chat_messages')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: true })
-        .limit(2000),
-      admin
-        .from('hl_media_events')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('captured_at', { ascending: true })
-        .limit(1000),
+    const [sources, observations, experiments, logs, chatMessages, mediaEvents] = await Promise.all([
+      fetchAllPages<HealthSource>((from, to) =>
+        admin.from('hl_sources').select('*').eq('user_id', user.id).order('provider').range(from, to)
+      ),
+      fetchAllPages<HealthObservation>((from, to) =>
+        admin
+          .from('hl_observations')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('recorded_date', { ascending: true })
+          .order('observed_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllPages<Experiment>((from, to) =>
+        admin
+          .from('hl_experiments')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('started_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllPages<ExperimentLog>((from, to) =>
+        admin
+          .from('hl_experiment_logs')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('log_date', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllPages<ChatMessage>((from, to) =>
+        admin
+          .from('hl_chat_messages')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllPages<MediaEvent>((from, to) =>
+        admin
+          .from('hl_media_events')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('captured_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
     ]);
 
-    const sources = (sourcesRes.data || []) as HealthSource[];
-    const observations = (obsRes.data || []) as HealthObservation[];
-    const experiments = (expsRes.data || []) as Experiment[];
-    const logs = (logsRes.data || []) as ExperimentLog[];
-    const chatMessages = (chatRes.data || []) as ChatMessage[];
-    const mediaEvents = (mediaRes.data || []) as MediaEvent[];
     const dailySummaries = buildDailySummaries(observations, logs);
     const dateStamp = new Date().toISOString().slice(0, 10);
 

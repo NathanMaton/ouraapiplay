@@ -38,9 +38,15 @@ export function sanitizeSourcesForExport(sources: HealthSource[]): HealthSource[
   });
 }
 
+const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^[+-]?\d+(\.\d+)?$/;
+
 export function csvEscape(value: unknown): string {
   if (value === null || value === undefined) return '';
-  const str = String(value);
+  let str = String(value);
+  if (typeof value !== 'number' && FORMULA_PREFIX.test(str) && !PLAIN_NUMBER.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -68,6 +74,8 @@ const DAILY_CSV_COLUMNS: Array<{ header: string; get: (d: DailySummary) => unkno
   { header: 'cpap_leak_95_l_min', get: (d) => d.cpap_leak_95 },
   { header: 'cpap_pressure_median_cmh2o', get: (d) => d.cpap_pressure },
   { header: 'cpap_pressure_95_cmh2o', get: (d) => d.cpap_pressure_95 },
+  { header: 'camera_posture_score', get: (d) => d.camera_posture },
+  { header: 'camera_desk_min', get: (d) => d.camera_desk_min },
   { header: 'energy_level', get: (d) => d.energy_level },
   { header: 'focus_level', get: (d) => d.focus_level },
   { header: 'mood_level', get: (d) => d.mood_level },

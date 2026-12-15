@@ -9,9 +9,14 @@ import {
 import manifest from '../src/app/manifest';
 import type { DailySummary, HealthObservation, HealthSource } from '../src/lib/types';
 
-test('csvEscape quotes commas, quotes, and newlines per RFC 4180', () => {
+test('csvEscape quotes commas, quotes, newlines and neutralizes spreadsheet formulas', () => {
   assert.equal(csvEscape(null), '');
   assert.equal(csvEscape('plain'), 'plain');
+  assert.equal(csvEscape(-12.5), '-12.5');
+  assert.equal(csvEscape('-12.5'), '-12.5');
+  assert.equal(csvEscape('=SUM(A1:A2)'), "'=SUM(A1:A2)");
+  assert.equal(csvEscape('+cmd|foo'), "'+cmd|foo");
+  assert.equal(csvEscape('@alert'), "'@alert");
   assert.equal(csvEscape('hello, "world"'), '"hello, ""world"""');
   assert.equal(csvEscape('line1\nline2'), '"line1\nline2"');
 });
