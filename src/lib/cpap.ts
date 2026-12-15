@@ -53,6 +53,13 @@ function finite(value: unknown): number | null {
 }
 
 export function parseCalendarDate(raw: string, dayFirst = false): string | null {
+  const iso = parseCalendarDateParts(raw, dayFirst);
+  if (!iso) return null;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : null;
+}
+
+function parseCalendarDateParts(raw: string, dayFirst: boolean): string | null {
   const s = raw.trim().replace(/^"|"$/g, '');
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
@@ -267,6 +274,7 @@ export function parseResmedStrEdf(bytes: Uint8Array): CpapImportResult {
   if (!dm) throw new Error('STR.edf has an unreadable start date.');
   const yy = Number(dm[3]);
   const firstDay = `${yy >= 85 ? 1900 + yy : 2000 + yy}-${dm[2]}-${dm[1]}`;
+  if (!parseCalendarDate(firstDay)) throw new Error('STR.edf has an unreadable start date.');
   const headerBytes = Number(ascii(bytes, 184, 8));
   let numRecords = Number(ascii(bytes, 236, 8));
   const ns = Number(ascii(bytes, 252, 4));

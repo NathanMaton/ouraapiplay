@@ -51,6 +51,8 @@ export async function POST(req: NextRequest) {
       .single();
     if (sourceErr) throw sourceErr;
 
+    const rows = cpapNightsToObservations(parsed, user.id, source?.id ?? null);
+
     // Real nights replace the demo CPAP rows entirely, so demo-only metrics (e.g. pressure) never mix in.
     const { error: clearErr } = await admin
       .from('hl_observations')
@@ -60,7 +62,6 @@ export async function POST(req: NextRequest) {
       .eq('metadata->>sample', 'true');
     if (clearErr) throw clearErr;
 
-    const rows = cpapNightsToObservations(parsed, user.id, source?.id ?? null);
     const { error: upsertErr } = await admin
       .from('hl_observations')
       .upsert(rows, { onConflict: 'user_id,provider,metric_key,observed_at' });
