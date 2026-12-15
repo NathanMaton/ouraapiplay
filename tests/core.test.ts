@@ -255,3 +255,16 @@ test('ouraTokenErrorMessage gives a readable message without upstream JSON', () 
   assert.ok(!msg.includes('{'));
   assert.match(ouraTokenErrorMessage(500), /HTTP 500/);
 });
+
+test('coach context states 14-day highs and lows with their dates', () => {
+  const csv = [
+    'Cycle start time,Recovery score %,Heart rate variability (ms),Wake onset',
+    '2026-12-14 23:00:00,82,70,2026-12-15 07:00:00',
+    '2026-12-13 23:00:00,40,73,2026-12-14 07:00:00',
+    '2026-12-12 23:00:00,65,55,2026-12-13 07:00:00',
+  ].join('\n');
+  const obs = parseWhoopCsvExport(csv, 'u', null) as unknown as HealthObservation[];
+  const { text } = buildAiContextSummary(buildDailySummaries(obs, []), [], [], [], [], getCoachCalendar('UTC'), obs);
+  assert.ok(text.includes('Whoop recovery: high 82% on 2026-12-15, low 40% on 2026-12-14, average 62.3% over 3 days'));
+  assert.ok(text.includes('HRV: high 73ms on 2026-12-14, low 55ms on 2026-12-13'));
+});

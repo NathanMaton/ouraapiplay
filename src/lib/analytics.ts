@@ -300,6 +300,32 @@ export function buildAiContextSummary(
       if (d.note) parts.push(`Note="${d.note}"`);
       lines.push(`- ${parts.join(' | ')}`);
     }
+
+    const ranges: Array<[string, string, (d: DailySummary) => number | null]> = [
+      ['Whoop recovery', '%', (d) => d.whoop_recovery],
+      ['Oura readiness', '', (d) => d.oura_readiness],
+      ['HRV', 'ms', (d) => d.combined_hrv],
+      ['Resting HR', 'bpm', (d) => d.whoop_rhr ?? d.oura_rhr],
+      ['Sleep', 'h', (d) => d.combined_sleep_hrs],
+      ['Whoop strain', '', (d) => d.whoop_strain],
+      ['Energy', '/10', (d) => d.energy_level],
+    ];
+    const rangeLines: string[] = [];
+    for (const [label, unit, get] of ranges) {
+      const points = recent
+        .map((d) => ({ date: d.date, v: get(d) }))
+        .filter((p): p is { date: string; v: number } => p.v !== null);
+      if (points.length === 0) continue;
+      const high = points.reduce((a, b) => (b.v > a.v ? b : a));
+      const low = points.reduce((a, b) => (b.v < a.v ? b : a));
+      rangeLines.push(
+        `- ${label}: high ${high.v}${unit} on ${high.date}, low ${low.v}${unit} on ${low.date}, average ${avg(points.map((p) => p.v))}${unit} over ${points.length} days`
+      );
+    }
+    if (rangeLines.length > 0) {
+      lines.push('\nRANGES OVER THESE DATES (authoritative highs, lows and averages):');
+      lines.push(...rangeLines);
+    }
   }
 
   lines.push('\nEXPERIMENTS:');
