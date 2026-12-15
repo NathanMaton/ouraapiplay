@@ -152,13 +152,13 @@ test('coach fallback uses seven recorded days and describes limits and demo prov
 test('coach Markdown parses headings, lists, and comparison tables', () => {
   const blocks = parseCoachMarkdown([
     '### Comparison', '', '- **Whoop**', '- Oura', '', '3. Check again', '',
-    '| Day | HRV |', '| --- | ---: |', '| Monday | 55 |', '', 'Not | a table',
+    '| Day | HRV |', '| --- | ---: |', '| Monday \\| Tuesday | 55 |', '', 'Not | a table',
   ].join('\n'));
   assert.deepEqual(blocks, [
     { kind: 'heading', level: 3, text: 'Comparison' },
     { kind: 'list', ordered: false, start: 1, items: ['**Whoop**', 'Oura'] },
     { kind: 'list', ordered: true, start: 3, items: ['Check again'] },
-    { kind: 'table', header: ['Day', 'HRV'], rows: [['Monday', '55']] },
+    { kind: 'table', header: ['Day', 'HRV'], rows: [['Monday | Tuesday', '55']] },
     { kind: 'text', text: '\nNot | a table' },
   ]);
 });

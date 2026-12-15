@@ -6,7 +6,24 @@ type CoachMarkdownBlock =
 
 const heading = /^ {0,3}(#{1,6})[ \t]+(.+)$/;
 const listItem = /^ {0,3}(?:([-+*])|(\d+)[.)])[ \t]+(.+)$/;
-const tableCells = (line: string) => line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
+function tableCells(line: string) {
+  const cells = [''];
+  const content = line.trim().replace(/^\|/, '');
+  let trailingSeparator = false;
+  for (let i = 0; i < content.length; i++) {
+    const char = content[i];
+    trailingSeparator = char === '|';
+    if (char === '\\' && (content[i + 1] === '|' || content[i + 1] === '\\')) {
+      cells[cells.length - 1] += content[++i];
+    } else if (trailingSeparator) {
+      cells.push('');
+    } else {
+      cells[cells.length - 1] += char;
+    }
+  }
+  if (trailingSeparator) cells.pop();
+  return cells.map((cell) => cell.trim());
+}
 
 export function parseCoachMarkdown(text: string): CoachMarkdownBlock[] {
   const lines = text.split(/\r?\n/);
