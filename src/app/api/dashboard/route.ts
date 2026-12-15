@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, getAppBaseUrl, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
 import { getExperimentRecords } from '@/lib/experiment-records';
+import { readHealthTracker } from '@/lib/health-tracker';
 import { buildDailySummaries, computeExperimentImpact } from '@/lib/analytics';
 import type {
   Experiment,
@@ -13,11 +14,11 @@ import type {
 
 export async function GET(req: NextRequest) {
   try {
-    const { user } = await requireUser(req);
+    const { user, token } = await requireUser(req);
     const admin = getAdminSupabase();
     const [observationsQuery, logsQuery] = getExperimentRecords(admin, user.id);
 
-    const [sourcesRes, obsRes, expsRes, logsRes, mediaRes] = await Promise.all([
+    const [sourcesRes, obsRes, expsRes, logsRes, mediaRes, healthTracker] = await Promise.all([
       admin.from('hl_sources').select('*').eq('user_id', user.id).order('provider'),
       observationsQuery,
       admin
@@ -32,6 +33,7 @@ export async function GET(req: NextRequest) {
         .eq('user_id', user.id)
         .order('captured_at', { ascending: false })
         .limit(30),
+      readHealthTracker(user.id, token),
     ]);
 
     const sources = (sourcesRes.data || []) as HealthSource[];
@@ -48,6 +50,7 @@ export async function GET(req: NextRequest) {
       user: { id: user.id, email: user.email },
       sources,
       dailySummaries,
+      healthTracker,
       experiments,
       impacts,
       logs,
