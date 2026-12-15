@@ -98,6 +98,8 @@ export async function GET(req: NextRequest) {
     const dailySummaries = buildDailySummaries(observations, logs);
     const dateStamp = new Date().toISOString().slice(0, 10);
 
+    const encoder = new TextEncoder();
+
     if (format === 'csv') {
       const csv =
         scope === 'observations'
@@ -107,7 +109,16 @@ export async function GET(req: NextRequest) {
         scope === 'observations'
           ? `health-lab-observations-${dateStamp}.csv`
           : `health-lab-daily-${dateStamp}.csv`;
-      return new NextResponse(csv, {
+      const stream = new ReadableStream({
+        start(controller) {
+          const CHUNK = 64 * 1024;
+          for (let i = 0; i < csv.length; i += CHUNK) {
+            controller.enqueue(encoder.encode(csv.slice(i, i + CHUNK)));
+          }
+          controller.close();
+        },
+      });
+      return new NextResponse(stream, {
         status: 200,
         headers: {
           'Content-Type': 'text/csv; charset=utf-8',
@@ -133,7 +144,29 @@ export async function GET(req: NextRequest) {
       media_events: mediaEvents,
     };
 
-    return new NextResponse(JSON.stringify(bundle, null, 2), {
+    const stream = new ReadableStream({
+      start(controller) {
+        const write = (chunk: string) => controller.enqueue(encoder.encode(chunk));
+        write('{"exported_at":' + JSON.stringify(bundle.exported_at));
+        write(',"version":' + JSON.stringify(bundle.version));
+        write(',"user":' + JSON.stringify(bundle.user));
+        write(',"sources":' + JSON.stringify(bundle.sources));
+        write(',"daily_summaries":' + JSON.stringify(bundle.daily_summaries));
+        write(',"observations":[');
+        for (let i = 0; i < bundle.observations.length; i++) {
+          if (i > 0) write(',');
+          write(JSON.stringify(bundle.observations[i]));
+        }
+        write('],"experiments":' + JSON.stringify(bundle.experiments));
+        write(',"experiment_logs":' + JSON.stringify(bundle.experiment_logs));
+        write(',"chat_messages":' + JSON.stringify(bundle.chat_messages));
+        write(',"media_events":' + JSON.stringify(bundle.media_events));
+        write('}\n');
+        controller.close();
+      },
+    });
+
+    return new NextResponse(stream, {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
