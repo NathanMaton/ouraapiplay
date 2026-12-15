@@ -125,6 +125,8 @@ export interface MetricDelta {
   sampleDays: number;
 }
 
+import type { DeepExperimentStats } from './n-of-1-stats';
+
 export interface ExperimentImpact {
   experimentId: string;
   adheredDays: number;
@@ -132,4 +134,8 @@ export interface ExperimentImpact {
   baselineDays: number;
   duringDays: number;
   metrics: MetricDelta[];
+  deepStats?: {
+    sameDay: DeepExperimentStats;
+    lag1: DeepExperimentStats;
+  };
 }

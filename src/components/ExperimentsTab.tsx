@@ -50,6 +50,7 @@ export function ExperimentsTab({
   const [submitting, setSubmitting] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [lagByExp, setLagByExp] = useState<Record<string, 0 | 1>>({});
   const [error, setError] = useState<string | null>(null);
 
   const impactMap = new Map(impacts.map((i) => [i.experimentId, i]));
@@ -345,39 +346,147 @@ export function ExperimentsTab({
                   </div>
                 )}
 
-                {impact && (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-                    {impact.metrics.map((m) => (
-                      <div
-                        key={m.metric}
-                        className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3 space-y-1"
-                      >
-                        <div className="text-[11px] text-slate-400">{m.label}</div>
-                        <div className="text-base font-bold text-white">
-                          {m.duringAvg !== null ? `${m.duringAvg}${m.unit}` : '—'}
-                        </div>
-                        <div className="text-[11px]">
-                          {m.delta !== null ? (
-                            <span
-                              className={
-                                m.delta >= 0 ? 'text-emerald-400 font-medium' : 'text-rose-400 font-medium'
-                              }
+                {impact && (() => {
+                  const lag = lagByExp[exp.id] ?? 0;
+                  const deep = lag === 1 ? impact.deepStats?.lag1 : impact.deepStats?.sameDay;
+                  return (
+                    <div className="space-y-3">
+                      {impact.deepStats && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span>
+                              Pre-start baseline: <strong className="text-slate-200">{deep?.preStartDays ?? 0}d</strong>
+                            </span>
+                            <span>·</span>
+                            <span>
+                              {deep?.adherenceMode === 'window_fallback' ? 'In-window (unlogged): ' : 'Adhered: '}
+                              <strong className="text-emerald-300">{deep?.adheredDays ?? 0}d</strong>
+                            </span>
+                            <span>·</span>
+                            <span>
+                              Missed: <strong className="text-amber-300">{deep?.missedDays ?? 0}d</strong>
+                            </span>
+                          </div>
+                          <div className="inline-flex rounded-lg bg-[#0a0d12] border border-[#242e40] p-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setLagByExp((p) => ({ ...p, [exp.id]: 0 }))}
+                              className={`px-2 py-0.5 rounded-md text-[11px] transition ${
+                                lag === 0 ? 'bg-emerald-500/20 text-emerald-300 font-medium' : 'text-slate-400 hover:text-white'
+                              }`}
                             >
-                              {m.delta >= 0 ? '+' : ''}
-                              {m.delta}
-                              {m.unit} vs base ({m.baselineAvg}
-                              {m.unit})
-                            </span>
-                          ) : (
-                            <span className="text-slate-500">
-                              {m.duringAvg === null ? 'No during data' : 'Need baseline days'}
-                            </span>
-                          )}
+                              Same-day
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setLagByExp((p) => ({ ...p, [exp.id]: 1 }))}
+                              className={`px-2 py-0.5 rounded-md text-[11px] transition ${
+                                lag === 1 ? 'bg-emerald-500/20 text-emerald-300 font-medium' : 'text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              Next-day (+1d lag)
+                            </button>
+                          </div>
                         </div>
+                      )}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        {deep
+                          ? deep.metrics.map((m) => (
+                              <div
+                                key={m.metric}
+                                className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3 space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] text-slate-400">{m.label}</span>
+                                  {m.notable && (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-medium text-emerald-300">
+                                      95% CI ≠ 0
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-base font-bold text-white">
+                                  {m.adheredAvg !== null ? `${m.adheredAvg}${m.unit}` : '—'}
+                                  <span className="ml-1 text-[10px] font-normal text-slate-500">
+                                    (n={m.adheredCount})
+                                  </span>
+                                </div>
+                                <div className="text-[11px]">
+                                  {m.deltaVsPreStart !== null ? (
+                                    <span
+                                      className={
+                                        m.deltaVsPreStart >= 0
+                                          ? 'text-emerald-400 font-medium'
+                                          : 'text-rose-400 font-medium'
+                                      }
+                                    >
+                                      {m.deltaVsPreStart >= 0 ? '+' : ''}
+                                      {m.deltaVsPreStart}
+                                      {m.unit} vs pre-start ({m.preStartAvg}
+                                      {m.unit}, n={m.preStartCount})
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-500">
+                                      {m.adheredAvg === null ? 'No adhered data' : 'Need pre-start baseline'}
+                                    </span>
+                                  )}
+                                </div>
+                                {m.ci95Low !== null && m.ci95High !== null && (
+                                  <div className="text-[10px] text-slate-400">
+                                    95% CI: [{m.ci95Low >= 0 ? '+' : ''}
+                                    {m.ci95Low}, {m.ci95High >= 0 ? '+' : ''}
+                                    {m.ci95High}]{m.unit}
+                                    {m.hedgesG !== null && (
+                                      <>
+                                        {' '}· g={m.hedgesG >= 0 ? '+' : ''}
+                                        {m.hedgesG} ({m.effectMagnitude})
+                                      </>
+                                    )}
+                                  </div>
+                                )}
+                                {m.missedAvg !== null && (
+                                  <div className="text-[10px] text-amber-300/80">
+                                    Missed days: {m.missedAvg}
+                                    {m.unit} (n={m.missedCount})
+                                    {m.deltaVsMissed !== null
+                                      ? ` · adhered ${m.deltaVsMissed >= 0 ? '+' : ''}${m.deltaVsMissed}${m.unit}`
+                                      : ''}
+                                  </div>
+                                )}
+                              </div>
+                            ))
+                          : impact.metrics.map((m) => (
+                              <div
+                                key={m.metric}
+                                className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3 space-y-1"
+                              >
+                                <div className="text-[11px] text-slate-400">{m.label}</div>
+                                <div className="text-base font-bold text-white">
+                                  {m.duringAvg !== null ? `${m.duringAvg}${m.unit}` : '—'}
+                                </div>
+                                <div className="text-[11px]">
+                                  {m.delta !== null ? (
+                                    <span
+                                      className={
+                                        m.delta >= 0 ? 'text-emerald-400 font-medium' : 'text-rose-400 font-medium'
+                                      }
+                                    >
+                                      {m.delta >= 0 ? '+' : ''}
+                                      {m.delta}
+                                      {m.unit} vs base ({m.baselineAvg}
+                                      {m.unit})
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-500">
+                                      {m.duringAvg === null ? 'No during data' : 'Need baseline days'}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
                       </div>
-                    ))}
-                  </div>
-                )}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}

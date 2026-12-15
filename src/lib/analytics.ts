@@ -1,3 +1,4 @@
+import { computeDeepExperimentStats } from './n-of-1-stats';
 import type {
   DailySummary,
   Experiment,
@@ -275,6 +276,10 @@ export function computeExperimentImpact(
     baselineDays: baselineRows.length,
     duringDays: duringRows.length,
     metrics,
+    deepStats: {
+      sameDay: computeDeepExperimentStats(experiment, dailySummaries, logs, { lagDays: 0 }),
+      lag1: computeDeepExperimentStats(experiment, dailySummaries, logs, { lagDays: 1 }),
+    },
   };
 }
 
