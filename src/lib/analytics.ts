@@ -166,7 +166,9 @@ export function computeExperimentImpact(
           return inWindow.length >= 2 ? inWindow : [];
         })();
 
+  const duringDates = new Set(duringRows.map((d) => d.date));
   const baselineRows = dailySummaries.filter((d) => {
+    if (duringDates.has(d.date)) return false;
     if (nonAdheredDates.size > 0 && adheredDates.size > 0) {
       return nonAdheredDates.has(d.date) || d.date < experiment.started_at;
     }
