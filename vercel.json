@@ -1,3 +1,6 @@
 {
-  "crons": [{ "path": "/api/cron/myair-sync", "schedule": "0 15 * * *" }]
+  "crons": [
+    { "path": "/api/cron/wearable-sync", "schedule": "0 14 * * *" },
+    { "path": "/api/cron/myair-sync", "schedule": "0 15 * * *" }
+  ]
 }

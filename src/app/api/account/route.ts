@@ -12,6 +12,31 @@ const USER_TABLES = [
   'hl_sources',
 ] as const;
 
+const SHARED_TRACKER_TABLES = ['session_notes', 'health_logs', 'weight_logs'] as const;
+
+async function hasSharedTrackerData(
+  admin: ReturnType<typeof getAdminSupabase>,
+  userId: string
+): Promise<boolean> {
+  for (const table of SHARED_TRACKER_TABLES) {
+    const { data, error } = await admin
+      .from(table)
+      .select('user_id')
+      .eq('user_id', userId)
+      .limit(1);
+    if (error) {
+      // If the table simply doesn't exist in this Supabase project, ignore it;
+      // on any other error fail safe so we don't delete a shared auth login.
+      if (error.code === '42P01' || error.code === 'PGRST205') continue;
+      return true;
+    }
+    if (data && data.length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function DELETE(req: NextRequest) {
   try {
     const { user } = await requireUser(req);
@@ -32,10 +57,22 @@ export async function DELETE(req: NextRequest) {
       const { error } = await admin.from(table).delete().eq('user_id', user.id);
       if (error) {
         return NextResponse.json(
-          { error: `Failed to delete data from ${table}: ${error.message}` },
+          {
+            error: `Failed to delete data from ${table}: ${error.message}. Please retry to complete account deletion.`,
+          },
           { status: 500 }
         );
       }
+    }
+
+    const keepSharedLogin = await hasSharedTrackerData(admin, user.id);
+    if (keepSharedLogin) {
+      return NextResponse.json({
+        ok: true,
+        deletedUserId: user.id,
+        authDeleted: false,
+        note: 'All Health Lab data was deleted; your shared Supabase login was preserved because Health Tracker records exist on this account.',
+      });
     }
 
     const { error: deleteUserErr } = await admin.auth.admin.deleteUser(user.id);
@@ -46,7 +83,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ ok: true, deletedUserId: user.id });
+    return NextResponse.json({ ok: true, deletedUserId: user.id, authDeleted: true });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
