@@ -174,10 +174,12 @@ export function parseCpapCsv(csvText: string): CpapImportResult {
     const cells = splitCsvLine(line, delimiter);
     const nightOf = parseCalendarDate(cells[dateIdx] || '', dayFirst);
     if (!nightOf) continue;
-    // Semicolon or tab files come from decimal-comma locales, so every comma there is a decimal point.
+    // Semicolon or tab files come from decimal-comma locales: a lone comma is a decimal point, unless a dot is the decimal.
     const cell = (i: number) => {
       const v = i >= 0 ? cells[i] ?? '' : '';
-      return delimiter === ',' ? v : v.replace(/\s/g, '').replace(',', '.');
+      if (delimiter === ',') return v;
+      const compact = v.replace(/\s/g, '');
+      return compact.includes('.') ? compact.replace(/,/g, '') : compact.replace(',', '.');
     };
     nights.push({
       nightOf,
