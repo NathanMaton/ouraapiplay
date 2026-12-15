@@ -359,6 +359,7 @@ function Dashboard({ session }: { session: Session }) {
 
         {data && tab === 'sources' && (
           <SourcesTab
+            userEmail={session.user.email}
             sources={data.sources}
             mediaEvents={data.mediaEvents}
             oauthConfig={data.oauthConfig}
@@ -462,6 +463,35 @@ function Dashboard({ session }: { session: Session }) {
               });
               await loadAll();
               return `Ingested passive camera event (${res.observationsInserted} observations).`;
+            }}
+            onExportData={async (format, scope = 'daily') => {
+              const res = await fetch(`/api/account/export?format=${format}&scope=${scope}`, {
+                headers: { Authorization: `Bearer ${session.access_token}` },
+              });
+              if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || `Export failed (${res.status})`);
+              }
+              const blob = await res.blob();
+              const disposition = res.headers.get('Content-Disposition') || '';
+              const match = disposition.match(/filename="([^"]+)"/);
+              const filename = match?.[1] || `health-lab-export.${format}`;
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = filename;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              URL.revokeObjectURL(url);
+              return `Downloaded ${filename}.`;
+            }}
+            onDeleteAccount={async (confirmEmail) => {
+              await apiFetch('/api/account', {
+                method: 'DELETE',
+                body: JSON.stringify({ confirmEmail }),
+              });
+              await getBrowserSupabase().auth.signOut();
             }}
           />
         )}
