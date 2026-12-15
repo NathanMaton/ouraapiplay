@@ -401,7 +401,7 @@ export default function ReportsAndBillingSection({
           </div>
 
           <div className="flex items-center gap-2">
-            {billing?.hasCustomer ? (
+            {billing?.plan === 'pro' && billing?.hasCustomer ? (
               <button
                 type="button"
                 onClick={handleOpenPortal}

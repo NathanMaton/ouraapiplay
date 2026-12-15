@@ -49,19 +49,33 @@ export async function POST(req: NextRequest) {
       const subscriptionId = typeof obj.subscription === 'string' ? obj.subscription : null;
 
       if (userId) {
-        const { error } = await admin.from('hl_subscriptions').upsert(
-          {
-            user_id: userId,
-            plan: 'pro',
-            status: 'active',
-            test_mode: true,
-            stripe_customer_id: customerId,
-            stripe_subscription_id: subscriptionId,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id' }
-        );
-        if (error) throw error;
+        const { data: existing } = await admin
+          .from('hl_subscriptions')
+          .select('stripe_subscription_id, status')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        const alreadyCanceled =
+          existing &&
+          subscriptionId &&
+          existing.stripe_subscription_id === subscriptionId &&
+          ['canceled', 'incomplete_expired', 'unpaid'].includes(existing.status || '');
+
+        if (!alreadyCanceled) {
+          const { error } = await admin.from('hl_subscriptions').upsert(
+            {
+              user_id: userId,
+              plan: 'pro',
+              status: 'active',
+              test_mode: true,
+              stripe_customer_id: customerId,
+              stripe_subscription_id: subscriptionId,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id' }
+          );
+          if (error) throw error;
+        }
       }
     } else if (
       event.type === 'customer.subscription.updated' ||
@@ -97,6 +111,16 @@ export async function POST(req: NextRequest) {
       }
 
       if (userId) {
+        if (event.type === 'customer.subscription.deleted') {
+          const { data: existing } = await admin
+            .from('hl_subscriptions')
+            .select('user_id')
+            .eq('user_id', userId)
+            .maybeSingle();
+          if (!existing) {
+            return NextResponse.json({ received: true, testMode: true });
+          }
+        }
         const { error } = await admin.from('hl_subscriptions').upsert(
           {
             user_id: userId,

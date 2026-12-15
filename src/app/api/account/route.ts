@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
+import { cancelStripeTestSubscription, isTestModeStripeKey } from '@/lib/stripe';
 
 const USER_TABLES = [
   'hl_chat_messages',
@@ -54,6 +55,25 @@ export async function DELETE(req: NextRequest) {
     }
 
     const admin = getAdminSupabase();
+
+    // Cancel any active Stripe test subscription before removing billing rows
+    if (isTestModeStripeKey(process.env.STRIPE_SECRET_KEY)) {
+      const { data: sub, error: subErr } = await admin
+        .from('hl_subscriptions')
+        .select('stripe_subscription_id, status')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (
+        !subErr &&
+        sub?.stripe_subscription_id &&
+        !['canceled', 'incomplete_expired'].includes(sub.status || '')
+      ) {
+        await cancelStripeTestSubscription({
+          secretKey: process.env.STRIPE_SECRET_KEY!,
+          subscriptionId: sub.stripe_subscription_id,
+        });
+      }
+    }
 
     for (const table of USER_TABLES) {
       const { error } = await admin.from(table).delete().eq('user_id', user.id);

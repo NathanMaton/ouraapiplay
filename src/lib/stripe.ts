@@ -141,3 +141,24 @@ export async function createStripeTestPortalSession(args: {
     return_url: args.returnUrl,
   });
 }
+
+export async function cancelStripeTestSubscription(args: {
+  secretKey: string;
+  subscriptionId: string;
+}): Promise<void> {
+  const key = assertStripeTestModeKey(args.secretKey);
+  const res = await fetch(
+    `${STRIPE_API_BASE}/subscriptions/${encodeURIComponent(args.subscriptionId)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${key}` },
+    }
+  );
+  if (!res.ok && res.status !== 404) {
+    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+    throw new StripeTestModeError(
+      json.error?.message || `Failed to cancel Stripe test subscription (${res.status})`,
+      502
+    );
+  }
+}
