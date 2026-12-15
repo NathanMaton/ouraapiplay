@@ -14,7 +14,7 @@ import {
 } from 'recharts';
 import { Sparkles, CheckCircle2, Trash2, Zap, Heart, Moon, Flame, Activity } from 'lucide-react';
 import { localDate } from '@/lib/dates';
-import { hasWearableData } from '@/lib/analytics';
+import { hasOuraData, hasWearableData, hasWhoopData } from '@/lib/analytics';
 import type { DailySummary, Experiment } from '@/lib/types';
 
 interface OverviewTabProps {
@@ -66,6 +66,16 @@ export function OverviewTab({
 
   const visible = dailySummaries.slice(-range);
   const latest = visible[visible.length - 1] || null;
+  const showOura = hasOuraData(dailySummaries);
+  const showWhoop = hasWhoopData(dailySummaries);
+  const hrvSleepSubtitle =
+    showOura && showWhoop
+      ? 'Combined across Whoop and Oura'
+      : showWhoop
+        ? 'From Whoop'
+        : showOura
+          ? 'From Oura'
+          : 'From your connected wearable';
 
   const chartData = visible.map((d) => ({
     ...d,
@@ -164,19 +174,21 @@ export function OverviewTab({
       ) : null}
 
       {/* Latest Vitals Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className={`grid grid-cols-2 sm:grid-cols-3 ${showOura ? 'lg:grid-cols-6' : 'lg:grid-cols-5'} gap-3`}>
         <MetricCard
           label="Whoop Recovery"
           value={latest?.whoop_recovery !== null && latest?.whoop_recovery !== undefined ? `${latest.whoop_recovery}%` : '—'}
           icon={<Activity className="w-4 h-4 text-emerald-400" />}
           accent="text-emerald-400"
         />
-        <MetricCard
-          label="Oura Readiness"
-          value={latest?.oura_readiness !== null && latest?.oura_readiness !== undefined ? `${latest.oura_readiness}` : '—'}
-          icon={<Sparkles className="w-4 h-4 text-sky-400" />}
-          accent="text-sky-400"
-        />
+        {showOura && (
+          <MetricCard
+            label="Oura Readiness"
+            value={latest?.oura_readiness !== null && latest?.oura_readiness !== undefined ? `${latest.oura_readiness}` : '—'}
+            icon={<Sparkles className="w-4 h-4 text-sky-400" />}
+            accent="text-sky-400"
+          />
+        )}
         <MetricCard
           label="HRV"
           value={latest?.combined_hrv !== null && latest?.combined_hrv !== undefined ? `${latest.combined_hrv} ms` : '—'}
@@ -209,8 +221,14 @@ export function OverviewTab({
           <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-sm font-semibold text-white">Recovery, Readiness &amp; Energy</h3>
-                <p className="text-xs text-slate-400">Whoop Recovery %, Oura Readiness, and Energy (×10)</p>
+                <h3 className="text-sm font-semibold text-white">
+                  {showOura ? 'Recovery, Readiness & Energy' : 'Recovery & Energy'}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {showOura
+                    ? 'Whoop Recovery %, Oura Readiness, and Energy (×10)'
+                    : 'Whoop Recovery % and Energy (×10)'}
+                </p>
               </div>
               <div className="flex gap-1 bg-[#0a0d12] p-1 rounded-lg border border-[#242e40]">
                 {([14, 30] as const).map((r) => (
@@ -251,15 +269,17 @@ export function OverviewTab({
                       dot={{ r: 3 }}
                       connectNulls
                     />
-                    <Line
-                      type="monotone"
-                      dataKey="oura_readiness"
-                      name="Oura Readiness"
-                      stroke="#38bdf8"
-                      strokeWidth={2}
-                      dot={{ r: 3 }}
-                      connectNulls
-                    />
+                    {showOura && (
+                      <Line
+                        type="monotone"
+                        dataKey="oura_readiness"
+                        name="Oura Readiness"
+                        stroke="#38bdf8"
+                        strokeWidth={2}
+                        dot={{ r: 3 }}
+                        connectNulls
+                      />
+                    )}
                     <Line
                       type="monotone"
                       dataKey="energyScaled"
@@ -283,7 +303,7 @@ export function OverviewTab({
           <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5">
             <div className="mb-4">
               <h3 className="text-sm font-semibold text-white">HRV (ms) &amp; Sleep Duration (hrs)</h3>
-              <p className="text-xs text-slate-400">Combined across Whoop and Oura</p>
+              <p className="text-xs text-slate-400">{hrvSleepSubtitle}</p>
             </div>
             <div className="h-52">
               {chartData.some((d) => d.combined_hrv !== null || d.combined_sleep_hrs !== null) ? (

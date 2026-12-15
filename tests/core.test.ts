@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encryptJson, decryptJson, signOAuthState, verifyOAuthState } from '../src/lib/crypto';
-import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar, hasWearableData } from '../src/lib/analytics';
+import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar, hasOuraData, hasWearableData, hasWhoopData } from '../src/lib/analytics';
 import { ouraTokenErrorMessage } from '../src/lib/oura';
 import { isCalendarDate, localDate } from '../src/lib/dates';
 import { parseWhoopCsvExport } from '../src/lib/whoop';
@@ -247,6 +247,12 @@ test('hasWearableData ignores check-in-only days', () => {
   assert.equal(hasWearableData(checkinOnly), false);
   assert.equal(hasWearableData([{ ...checkinOnly[0], oura_readiness: 80 }]), true);
   assert.equal(hasWearableData([{ ...checkinOnly[0], oura_activity_score: 70 }]), true);
+  assert.equal(hasOuraData(checkinOnly), false);
+  assert.equal(hasWhoopData(checkinOnly), false);
+  assert.equal(hasOuraData([{ ...checkinOnly[0], whoop_recovery: 57 }]), false);
+  assert.equal(hasWhoopData([{ ...checkinOnly[0], whoop_recovery: 57 }]), true);
+  assert.equal(hasOuraData([{ ...checkinOnly[0], oura_readiness: 80 }]), true);
+  assert.equal(hasWhoopData([{ ...checkinOnly[0], oura_readiness: 80 }]), false);
 });
 
 test('ouraTokenErrorMessage gives a readable message without upstream JSON', () => {
