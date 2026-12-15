@@ -14,6 +14,7 @@ import {
 import { localDate } from '@/lib/dates';
 import { getBrowserSupabase } from '@/lib/supabase';
 import { getDashboardTab, setDashboardTab, type DashboardTab } from '@/lib/dashboard-tab';
+import type { HealthTrackerDay } from '@/lib/health-tracker';
 import type {
   ChatMessage,
   DailySummary,
@@ -31,6 +32,7 @@ import { SourcesTab } from '@/components/SourcesTab';
 interface DashboardData {
   sources: HealthSource[];
   dailySummaries: DailySummary[];
+  healthTracker: HealthTrackerDay[] | null;
   experiments: Experiment[];
   impacts: ExperimentImpact[];
   mediaEvents: MediaEvent[];
@@ -257,6 +259,7 @@ function Dashboard({ session }: { session: Session }) {
         {data && tab === 'overview' && (
           <OverviewTab
             dailySummaries={data.dailySummaries}
+            healthTracker={data.healthTracker}
             experiments={data.experiments}
             hasSampleData={data.hasSampleData}
             onSaveCheckin={async (payload) => {

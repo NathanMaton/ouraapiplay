@@ -15,10 +15,13 @@ import {
 import { Sparkles, CheckCircle2, Trash2, Zap, Heart, Moon, Flame, Activity } from 'lucide-react';
 import { localDate } from '@/lib/dates';
 import { hasWearableData } from '@/lib/analytics';
+import type { HealthTrackerDay } from '@/lib/health-tracker';
 import type { DailySummary, Experiment } from '@/lib/types';
+import { HealthTrackerActivity } from './HealthTrackerActivity';
 
 interface OverviewTabProps {
   dailySummaries: DailySummary[];
+  healthTracker: HealthTrackerDay[] | null;
   experiments: Experiment[];
   hasSampleData: boolean;
   onSaveCheckin: (payload: {
@@ -37,6 +40,7 @@ interface OverviewTabProps {
 
 export function OverviewTab({
   dailySummaries,
+  healthTracker,
   experiments,
   hasSampleData,
   onSaveCheckin,
@@ -202,6 +206,8 @@ export function OverviewTab({
           accent="text-amber-300"
         />
       </div>
+
+      <HealthTrackerActivity days={healthTracker} />
 
       {/* Charts + Daily Check-in */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
