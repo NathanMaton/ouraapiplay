@@ -9,11 +9,23 @@ import type {
   MetricDelta,
 } from './types';
 
-function avg(nums: Array<number | null | undefined>): number | null {
+function mean(nums: Array<number | null | undefined>): number | null {
   const valid = nums.filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
   if (valid.length === 0) return null;
-  const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
-  return Math.round(mean * 10) / 10;
+  return valid.reduce((a, b) => a + b, 0) / valid.length;
+}
+
+function roundMetric(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function avg(nums: Array<number | null | undefined>): number | null {
+  const value = mean(nums);
+  return value === null ? null : roundMetric(value);
+}
+
+function oldestCheckinFirst(a: ExperimentLog, b: ExperimentLog): number {
+  return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
 }
 
 export function buildDailySummaries(
@@ -114,12 +126,12 @@ export function buildDailySummaries(
     }
   }
 
-  for (const log of logs) {
+  for (const log of [...logs].sort(oldestCheckinFirst)) {
     const row = getOrCreate(log.log_date);
     if (log.energy_level !== null) row.energy_level = log.energy_level;
     if (log.focus_level !== null) row.focus_level = log.focus_level;
     if (log.mood_level !== null) row.mood_level = log.mood_level;
-    if (log.note && !row.note) row.note = log.note;
+    if (log.note) row.note = log.note;
   }
 
   const rows = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
@@ -150,39 +162,24 @@ export function computeExperimentImpact(
   dailySummaries: DailySummary[],
   logs: ExperimentLog[]
 ): ExperimentImpact {
-  const expLogs = logs.filter((l) => l.experiment_id === experiment.id);
-  const latestByDate = new Map<string, ExperimentLog>();
-  for (const log of expLogs) {
-    if (log.adhered === null) continue;
-    const latest = latestByDate.get(log.log_date);
-    if (!latest || Date.parse(log.created_at) > Date.parse(latest.created_at)) {
-      latestByDate.set(log.log_date, log);
-    }
-  }
-  const latestLogs = [...latestByDate.values()];
-  const adheredDates = new Set(latestLogs.filter((l) => l.adhered === true).map((l) => l.log_date));
-  const nonAdheredDates = new Set(latestLogs.filter((l) => l.adhered === false).map((l) => l.log_date));
-
   const endDate = experiment.ended_at || '9999-12-31';
+  const inWindow = (date: string) => date >= experiment.started_at && date <= endDate;
+  const checkinsByDate = new Map<string, ExperimentLog>();
+  const expLogs = logs.filter((log) => log.experiment_id === experiment.id);
+  for (const log of expLogs.sort(oldestCheckinFirst)) {
+    if (inWindow(log.log_date)) checkinsByDate.set(log.log_date, log);
+  }
+  const checkins = Array.from(checkinsByDate.values());
+  const adheredDates = new Set(checkins.filter((l) => l.adhered === true).map((l) => l.log_date));
+  const nonAdheredDates = new Set(checkins.filter((l) => l.adhered === false).map((l) => l.log_date));
 
-  const duringRows =
-    adheredDates.size > 0
-      ? dailySummaries.filter((d) => adheredDates.has(d.date))
-      : (() => {
-          const inWindow = dailySummaries.filter(
-            (d) => d.date >= experiment.started_at && d.date <= endDate && !nonAdheredDates.has(d.date)
-          );
-          return inWindow.length >= 2 ? inWindow : [];
-        })();
-
-  const duringDates = new Set(duringRows.map((d) => d.date));
-  const baselineRows = dailySummaries.filter((d) => {
-    if (duringDates.has(d.date)) return false;
-    if (nonAdheredDates.size > 0 && adheredDates.size > 0) {
-      return nonAdheredDates.has(d.date) || d.date < experiment.started_at;
-    }
-    return d.date < experiment.started_at;
-  });
+  const windowRows = dailySummaries.filter((d) => inWindow(d.date));
+  const duringRows = checkins.length
+    ? windowRows.filter((d) => adheredDates.has(d.date))
+    : windowRows.length >= 2 ? windowRows : [];
+  const baselineRows = dailySummaries.filter(
+    (d) => d.date < experiment.started_at || nonAdheredDates.has(d.date)
+  );
 
   const targetKeys =
     experiment.target_metrics && experiment.target_metrics.length > 0
@@ -197,18 +194,18 @@ export function computeExperimentImpact(
     };
     const duringVals = duringRows.map(def.get);
     const baselineVals = baselineRows.map(def.get);
-    const duringAvg = avg(duringVals);
-    const baselineAvg = avg(baselineVals);
+    const duringMean = mean(duringVals);
+    const baselineMean = mean(baselineVals);
     const delta =
-      duringAvg !== null && baselineAvg !== null
-        ? Math.round((duringAvg - baselineAvg) * 10) / 10
+      duringMean !== null && baselineMean !== null
+        ? roundMetric(duringMean - baselineMean)
         : null;
     return {
       metric: key,
       label: def.label,
       unit: def.unit,
-      duringAvg,
-      baselineAvg,
+      duringAvg: duringMean === null ? null : roundMetric(duringMean),
+      baselineAvg: baselineMean === null ? null : roundMetric(baselineMean),
       delta,
       sampleDays: duringVals.filter((v) => v !== null).length,
     };

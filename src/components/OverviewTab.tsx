@@ -13,7 +13,7 @@ import {
   Bar,
 } from 'recharts';
 import { Sparkles, CheckCircle2, Trash2, Zap, Heart, Moon, Flame, Activity } from 'lucide-react';
-import { getCoachCalendar } from '@/lib/analytics';
+import { localDate } from '@/lib/dates';
 import type { DailySummary, Experiment } from '@/lib/types';
 
 interface OverviewTabProps {
@@ -47,13 +47,19 @@ export function OverviewTab({
   const [energy, setEnergy] = useState(7);
   const [focus, setFocus] = useState(7);
   const [mood, setMood] = useState(7);
-  const activeExperiments = experiments.filter((e) => e.status === 'active');
-  const [selectedExp, setSelectedExp] = useState<string>(activeExperiments[0]?.id || '');
-  const [adhered, setAdhered] = useState<boolean>(true);
+  const [logDate, setLogDate] = useState(localDate);
+  const [selectedExp, setSelectedExp] = useState('');
+  const [adhered, setAdhered] = useState<boolean | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [checkinError, setCheckinError] = useState<string | null>(null);
   const [sampleBusy, setSampleBusy] = useState(false);
+
+  const activeExperiments = experiments.filter(
+    (e) => e.status === 'active' && e.started_at <= logDate
+  );
+  const experimentId = activeExperiments.some((e) => e.id === selectedExp) ? selectedExp : null;
 
   const visible = dailySummaries.slice(-range);
   const latest = visible[visible.length - 1] || null;
@@ -66,21 +72,26 @@ export function OverviewTab({
 
   async function handleCheckinSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (experimentId && adhered === null) return;
     setSaving(true);
     setSavedToast(false);
+    setCheckinError(null);
     try {
       await onSaveCheckin({
-        log_date: getCoachCalendar(Intl.DateTimeFormat().resolvedOptions().timeZone).today,
-        experiment_id: selectedExp || activeExperiments[0]?.id || null,
-        adhered: selectedExp || activeExperiments[0] ? adhered : null,
+        log_date: logDate,
+        experiment_id: experimentId,
+        adhered: experimentId ? adhered : null,
         energy_level: energy,
         focus_level: focus,
         mood_level: mood,
         note,
       });
       setNote('');
+      setAdhered(null);
       setSavedToast(true);
       setTimeout(() => setSavedToast(false), 3000);
+    } catch (err) {
+      setCheckinError(err instanceof Error ? err.message : 'Failed to save check-in');
     } finally {
       setSaving(false);
     }
@@ -307,30 +318,51 @@ export function OverviewTab({
           </div>
 
           <form onSubmit={handleCheckinSubmit} className="space-y-4">
+            <div className="space-y-1">
+              <label htmlFor="checkin-date" className="block text-xs font-medium text-slate-300">Check-in date</label>
+              <input
+                id="checkin-date"
+                type="date"
+                required
+                max={localDate()}
+                value={logDate}
+                onChange={(e) => {
+                  setLogDate(e.target.value);
+                  setAdhered(null);
+                }}
+                className="w-full rounded-xl bg-[#0a0d12] border border-[#242e40] px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
             <SliderField label="Energy" value={energy} onChange={setEnergy} color="accent-amber-400" />
             <SliderField label="Focus" value={focus} onChange={setFocus} color="accent-sky-400" />
             <SliderField label="Mood" value={mood} onChange={setMood} color="accent-emerald-400" />
 
             {activeExperiments.length > 0 && (
               <div className="space-y-2 pt-1 border-t border-[#242e40]">
-                <label className="block text-xs font-medium text-slate-300">Active experiment</label>
+                <label htmlFor="checkin-experiment" className="block text-xs font-medium text-slate-300">Active experiment</label>
                 <select
-                  value={selectedExp || activeExperiments[0]?.id || ''}
-                  onChange={(e) => setSelectedExp(e.target.value)}
+                  id="checkin-experiment"
+                  value={experimentId || ''}
+                  onChange={(e) => {
+                    setSelectedExp(e.target.value);
+                    setAdhered(null);
+                  }}
                   className="w-full rounded-xl bg-[#0a0d12] border border-[#242e40] px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                 >
+                  <option value="">No experiment</option>
                   {activeExperiments.map((exp) => (
                     <option key={exp.id} value={exp.id}>
                       {exp.title}
                     </option>
                   ))}
                 </select>
-                <div className="flex items-center gap-2">
+                {experimentId && <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    aria-pressed={adhered === true}
                     onClick={() => setAdhered(true)}
                     className={`flex-1 py-1.5 rounded-lg text-xs font-medium border transition ${
-                      adhered
+                      adhered === true
                         ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
                         : 'bg-[#0a0d12] border-[#242e40] text-slate-400'
                     }`}
@@ -339,16 +371,17 @@ export function OverviewTab({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={adhered === false}
                     onClick={() => setAdhered(false)}
                     className={`flex-1 py-1.5 rounded-lg text-xs font-medium border transition ${
-                      !adhered
+                      adhered === false
                         ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
                         : 'bg-[#0a0d12] border-[#242e40] text-slate-400'
                     }`}
                   >
-                    Skipped today
+                    Skipped protocol
                   </button>
-                </div>
+                </div>}
               </div>
             )}
 
@@ -367,12 +400,13 @@ export function OverviewTab({
 
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || Boolean(experimentId && adhered === null)}
               className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition disabled:opacity-50"
             >
-              {saving ? 'Saving...' : 'Log Today’s Check-in'}
+              {saving ? 'Saving...' : 'Log Check-in'}
             </button>
 
+            {checkinError && <p role="alert" className="text-xs text-rose-300">{checkinError}</p>}
             {savedToast && (
               <div className="flex items-center gap-1.5 text-xs text-emerald-400">
                 <CheckCircle2 className="w-3.5 h-3.5" />

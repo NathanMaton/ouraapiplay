@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { FlaskConical, Plus, Pause, Play, CheckCircle2, Trash2 } from 'lucide-react';
+import { localDate } from '@/lib/dates';
 import type { Experiment, ExperimentImpact } from '@/lib/types';
-import { getCoachCalendar } from '@/lib/analytics';
 
 interface ExperimentsTabProps {
   experiments: Experiment[];
@@ -39,13 +39,16 @@ export function ExperimentsTab({
   const [title, setTitle] = useState('');
   const [hypothesis, setHypothesis] = useState('');
   const [protocol, setProtocol] = useState('');
-  const [startedAt, setStartedAt] = useState(() => getCoachCalendar(Intl.DateTimeFormat().resolvedOptions().timeZone).today);
+  const [startedAt, setStartedAt] = useState(localDate);
   const [targetMetrics, setTargetMetrics] = useState<string[]>([
     'energy_rating',
     'recovery_score',
     'hrv_ms',
   ]);
   const [submitting, setSubmitting] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const impactMap = new Map(impacts.map((i) => [i.experimentId, i]));
 
@@ -57,22 +60,37 @@ export function ExperimentsTab({
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || targetMetrics.length === 0) return;
     setSubmitting(true);
+    setError(null);
     try {
       await onCreate({
         title: title.trim(),
         hypothesis: hypothesis.trim(),
         protocol: protocol.trim(),
-        target_metrics: targetMetrics.length > 0 ? targetMetrics : ['energy_rating', 'hrv_ms'],
+        target_metrics: targetMetrics,
         started_at: startedAt,
       });
       setTitle('');
       setHypothesis('');
       setProtocol('');
       setShowForm(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create experiment');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function updateExperiment(action: () => Promise<void>) {
+    setUpdating(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update experiment');
+    } finally {
+      setUpdating(false);
     }
   }
 
@@ -88,12 +106,15 @@ export function ExperimentsTab({
         <button
           type="button"
           onClick={() => setShowForm((s) => !s)}
+          disabled={submitting}
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition"
         >
           <Plus className="w-4 h-4" />
           New Experiment
         </button>
       </div>
+
+      {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
 
       {showForm && (
         <form
@@ -102,10 +123,11 @@ export function ExperimentsTab({
         >
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1">
+              <label htmlFor="experiment-title" className="block text-xs font-medium text-slate-300 mb-1">
                 Experiment title
               </label>
               <input
+                id="experiment-title"
                 type="text"
                 required
                 value={title}
@@ -115,9 +137,11 @@ export function ExperimentsTab({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Start date</label>
+              <label htmlFor="experiment-start" className="block text-xs font-medium text-slate-300 mb-1">Start date</label>
               <input
+                id="experiment-start"
                 type="date"
+                required
                 value={startedAt}
                 onChange={(e) => setStartedAt(e.target.value)}
                 className="w-full rounded-xl bg-[#0a0d12] border border-[#242e40] px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
@@ -157,6 +181,7 @@ export function ExperimentsTab({
                   <button
                     key={opt.key}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => toggleMetric(opt.key)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
                       active
@@ -169,11 +194,15 @@ export function ExperimentsTab({
                 );
               })}
             </div>
+            {targetMetrics.length === 0 && (
+              <p className="mt-2 text-xs text-slate-400">Select at least one target metric.</p>
+            )}
           </div>
 
           <div className="flex justify-end gap-2">
             <button
               type="button"
+              disabled={submitting}
               onClick={() => setShowForm(false)}
               className="px-4 py-2 rounded-xl bg-[#171e2b] text-slate-300 text-xs font-medium"
             >
@@ -181,7 +210,7 @@ export function ExperimentsTab({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !title.trim() || targetMetrics.length === 0}
               className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold disabled:opacity-50"
             >
               {submitting ? 'Creating...' : 'Start Experiment'}
@@ -232,34 +261,39 @@ export function ExperimentsTab({
 
                   <div className="flex items-center gap-1.5">
                     {exp.status === 'active' ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateStatus(exp.id, 'paused')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#171e2b] hover:bg-[#1f293b] text-xs text-slate-300"
-                        >
-                          <Pause className="w-3 h-3" /> Pause
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateStatus(exp.id, 'completed')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-xs text-emerald-300"
-                        >
-                          <CheckCircle2 className="w-3 h-3" /> Complete
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        disabled={updating}
+                        onClick={() => updateExperiment(() => onUpdateStatus(exp.id, 'paused'))}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#171e2b] hover:bg-[#1f293b] text-xs text-slate-300"
+                      >
+                        <Pause className="w-3 h-3" /> Pause
+                      </button>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => onUpdateStatus(exp.id, 'active')}
+                        disabled={updating}
+                        onClick={() => updateExperiment(() => onUpdateStatus(exp.id, 'active'))}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#171e2b] hover:bg-[#1f293b] text-xs text-slate-300"
                       >
                         <Play className="w-3 h-3" /> Resume
                       </button>
                     )}
+                    {exp.status !== 'completed' && (
+                      <button
+                        type="button"
+                        disabled={updating}
+                        onClick={() => updateExperiment(() => onUpdateStatus(exp.id, 'completed'))}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-xs text-emerald-300"
+                      >
+                        <CheckCircle2 className="w-3 h-3" /> Complete
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => onDelete(exp.id)}
+                      disabled={updating}
+                      aria-expanded={confirmDelete === exp.id}
+                      onClick={() => setConfirmDelete(confirmDelete === exp.id ? null : exp.id)}
                       className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
                       title="Delete experiment"
                     >
@@ -267,6 +301,26 @@ export function ExperimentsTab({
                     </button>
                   </div>
                 </div>
+
+                {confirmDelete === exp.id && (
+                  <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 space-y-2">
+                    <p className="text-xs text-rose-200">
+                      Delete &quot;{exp.title}&quot;? Your check-ins will stay in your timeline.
+                    </p>
+                    <div className="flex gap-2">
+                      <button type="button" disabled={updating} onClick={() => setConfirmDelete(null)}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#171e2b] text-xs text-slate-300">
+                        Cancel
+                      </button>
+                      <button type="button" disabled={updating} onClick={() => updateExperiment(async () => {
+                        await onDelete(exp.id);
+                        setConfirmDelete(null);
+                      })} className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 text-xs text-rose-200">
+                        Confirm delete
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {(exp.hypothesis || exp.protocol) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -313,7 +367,9 @@ export function ExperimentsTab({
                               {m.unit})
                             </span>
                           ) : (
-                            <span className="text-slate-500">Need baseline days</span>
+                            <span className="text-slate-500">
+                              {m.duringAvg === null ? 'No during data' : 'Need baseline days'}
+                            </span>
                           )}
                         </div>
                       </div>

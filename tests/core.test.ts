@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encryptJson, decryptJson, signOAuthState, verifyOAuthState } from '../src/lib/crypto';
 import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar } from '../src/lib/analytics';
+import { isCalendarDate, localDate } from '../src/lib/dates';
 import { parseWhoopCsvExport } from '../src/lib/whoop';
 import type { Experiment, ExperimentLog, HealthObservation, HealthSource } from '../src/lib/types';
 
@@ -74,9 +75,9 @@ test('buildDailySummaries and computeExperimentImpact calculate baseline vs duri
   const withUtcStart = computeExperimentImpact({ ...exp, started_at: '2026-12-06' }, daily, [
     ...logs, { ...logs[1], id: 'l3', adhered: false },
   ]);
-  assert.equal(withUtcStart.baselineDays, 1);
-  assert.equal(withUtcStart.duringDays, 1);
-  assert.equal(withUtcStart.metrics.find((m) => m.metric === 'energy_rating')?.baselineAvg, 6);
+  assert.equal(withUtcStart.baselineDays, 2);
+  assert.equal(withUtcStart.duringDays, 0);
+  assert.equal(withUtcStart.metrics.find((m) => m.metric === 'energy_rating')?.baselineAvg, 7.5);
 
   const skipped = computeExperimentImpact(exp, daily, [
     { ...logs[1], id: 'l3', adhered: false, created_at: '2026-12-05T20:00:00Z' },
@@ -147,4 +148,63 @@ test('parseWhoopCsvExport dates cycles by wake day, skips blanks, and dedupes da
   assert.equal(strain12.length, 1);
   assert.equal(strain12[0].value_num, 9.4);
   assert.equal(rows.filter((r) => r.recorded_date === '2026-12-12').length, 1);
+});
+
+const trial: Experiment = {
+  id: 'walk', user_id: 'u', title: 'Lunch walk', hypothesis: '', protocol: '',
+  target_metrics: ['energy_rating'], status: 'completed', started_at: '2026-12-02',
+  ended_at: '2026-12-06', notes: '', created_at: '', updated_at: '',
+};
+
+function checkin(day: number, energy: number, adhered: boolean | null, hour = 18): ExperimentLog {
+  const logDate = `2026-12-0${day}`;
+  return {
+    id: `${day}-${hour}`, user_id: 'u', experiment_id: adhered === null ? null : trial.id,
+    log_date: logDate, adhered, energy_level: energy, focus_level: null, mood_level: null,
+    tags: [], note: '', created_at: `${logDate}T${hour}:00:00Z`,
+  };
+}
+
+test('skipped check-ins contribute only to baseline, even without a followed day', () => {
+  const logs = [checkin(1, 3, null), checkin(2, 5, false), checkin(3, 7, false)];
+  const impact = computeExperimentImpact(trial, buildDailySummaries([], logs), logs);
+  assert.equal(impact.adheredDays, 0);
+  assert.deepEqual(impact.metrics[0], {
+    metric: 'energy_rating', label: 'Energy', unit: '/10',
+    duringAvg: null, baselineAvg: 5, delta: null, sampleDays: 0,
+  });
+});
+
+test('latest same-day check-in wins and out-of-window adherence is ignored', () => {
+  const logs = [
+    checkin(5, 2, false, 20), checkin(5, 10, true, 18),
+    checkin(1, 3, true), checkin(2, 5, false), checkin(3, 7, false),
+    checkin(4, 8, true), checkin(7, 10, true),
+  ];
+  const daily = buildDailySummaries([], logs);
+  assert.deepEqual(buildDailySummaries([], [...logs].reverse()), daily);
+  const impact = computeExperimentImpact(trial, daily, logs);
+  assert.equal(impact.adheredDays, 1);
+  assert.equal(impact.loggedDays, logs.length);
+  assert.deepEqual(impact.metrics[0], {
+    metric: 'energy_rating', label: 'Energy', unit: '/10',
+    duringAvg: 8, baselineAvg: 4.3, delta: 3.8, sampleDays: 1,
+  });
+});
+
+test('unlinked readings still support date-window comparison before any adherence is logged', () => {
+  const logs = [checkin(1, 3, null), checkin(2, 5, null), checkin(3, 7, null), checkin(7, 9, null)];
+  const impact = computeExperimentImpact(trial, buildDailySummaries([], logs), logs);
+  assert.equal(impact.adheredDays, 0);
+  assert.equal(impact.metrics[0].delta, 3);
+  assert.equal(impact.metrics[0].sampleDays, 2);
+});
+
+test('check-in dates must be real dates and default to the user’s calendar day', () => {
+  assert.equal(isCalendarDate('2024-02-29'), true);
+  assert.equal(isCalendarDate('2026-02-29'), false);
+  assert.equal(isCalendarDate('2026-12-01T00:00:00Z'), false);
+  const instant = new Date('2026-12-01T01:00:00Z');
+  instant.getTimezoneOffset = () => 480;
+  assert.equal(localDate(instant), '2026-11-30');
 });
