@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import crypto from 'crypto';
 import { buildClinicianReportSnapshot } from '../src/lib/clinician-report';
 import {
-  assertStripeTestModeKey,
+  assertStripeSecretKey,
   buildStripeCheckoutParams,
+  isLiveModeStripeKey,
   isTestModeStripeKey,
   mapStripeSubscriptionToPlan,
   PRO_PRICING,
-  StripeTestModeError,
+  StripeConfigError,
   verifyStripeWebhookSignature,
 } from '../src/lib/stripe';
 import type { DailySummary, Experiment, ExperimentLog } from '../src/lib/types';
@@ -141,12 +142,18 @@ test('buildClinicianReportSnapshot summarizes CPAP compliance, wearables, experi
   assert.equal(exactSnap.cpap?.compliance4hPct, 0);
 });
 
-test('Stripe helpers enforce test mode only and verify HMAC webhook signatures', () => {
+test('Stripe helpers accept test and live keys and verify HMAC webhook signatures', () => {
   assert.equal(isTestModeStripeKey('sk_test_123'), true);
+  assert.equal(isTestModeStripeKey('rk_test_123'), true);
   assert.equal(isTestModeStripeKey('sk_live_123'), false);
-  assert.equal(assertStripeTestModeKey('sk_test_abc'), 'sk_test_abc');
-  assert.throws(() => assertStripeTestModeKey('sk_live_secret'), StripeTestModeError);
-  assert.throws(() => assertStripeTestModeKey(''), StripeTestModeError);
+  assert.equal(isLiveModeStripeKey('sk_live_123'), true);
+  assert.equal(isLiveModeStripeKey('rk_live_123'), true);
+  assert.equal(isLiveModeStripeKey('sk_test_123'), false);
+  assert.equal(assertStripeSecretKey('sk_test_abc'), 'sk_test_abc');
+  assert.equal(assertStripeSecretKey(' sk_live_abc '), 'sk_live_abc');
+  assert.equal(assertStripeSecretKey('rk_live_abc'), 'rk_live_abc');
+  assert.throws(() => assertStripeSecretKey('pk_live_abc'), StripeConfigError);
+  assert.throws(() => assertStripeSecretKey(''), StripeConfigError);
 
   assert.equal(mapStripeSubscriptionToPlan('active'), 'pro');
   assert.equal(mapStripeSubscriptionToPlan('trialing'), 'pro');

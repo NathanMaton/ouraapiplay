@@ -3,7 +3,8 @@ import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
 import {
   getConfiguredStripeIntervals,
-  isStripeTestModeConfigured,
+  isLiveModeStripeKey,
+  isStripeConfigured,
   PRO_PRICING,
 } from '@/lib/stripe';
 
@@ -11,7 +12,7 @@ export async function GET(req: NextRequest) {
   try {
     const { user } = await requireUser(req);
     const admin = getAdminSupabase();
-    const configured = isStripeTestModeConfigured();
+    const configured = isStripeConfigured();
     const intervals = getConfiguredStripeIntervals();
 
     const { data, error } = await admin
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       plan: data?.plan === 'pro' ? 'pro' : 'free',
       status: data?.status || 'inactive',
-      testMode: true,
+      testMode: !isLiveModeStripeKey(process.env.STRIPE_SECRET_KEY),
       configured,
       intervals,
       pricing: PRO_PRICING,

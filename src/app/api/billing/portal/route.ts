@@ -2,15 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, getAppBaseUrl, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
 import {
-  assertStripeTestModeKey,
-  createStripeTestPortalSession,
-  StripeTestModeError,
+  assertStripeSecretKey,
+  createStripePortalSession,
+  isTestModeStripeKey,
+  StripeConfigError,
 } from '@/lib/stripe';
 
 export async function POST(req: NextRequest) {
   try {
     const { user } = await requireUser(req);
-    const secretKey = assertStripeTestModeKey(process.env.STRIPE_SECRET_KEY);
+    const secretKey = assertStripeSecretKey(process.env.STRIPE_SECRET_KEY);
     const admin = getAdminSupabase();
 
     const { data: sub, error } = await admin
@@ -25,26 +26,26 @@ export async function POST(req: NextRequest) {
 
     if (!sub?.stripe_customer_id) {
       return NextResponse.json(
-        { error: 'No Stripe test customer found for this account yet.' },
+        { error: 'No Stripe customer found for this account yet.' },
         { status: 404 }
       );
     }
 
     const origin = getAppBaseUrl(req);
-    const portal = await createStripeTestPortalSession({
+    const portal = await createStripePortalSession({
       secretKey,
       customerId: sub.stripe_customer_id,
       returnUrl: `${origin}/?tab=sources`,
     });
 
-    return NextResponse.json({ url: portal.url, testMode: true });
+    return NextResponse.json({ url: portal.url, testMode: isTestModeStripeKey(secretKey) });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    if (err instanceof StripeTestModeError) {
+    if (err instanceof StripeConfigError) {
       return NextResponse.json(
-        { error: err.message, testMode: true },
+        { error: err.message },
         { status: err.status }
       );
     }

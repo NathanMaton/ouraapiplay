@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSupabase } from '@/lib/supabase';
 import {
+  isLiveModeStripeKey,
   mapStripeSubscriptionToPlan,
   verifyStripeWebhookSignature,
 } from '@/lib/stripe';
@@ -31,12 +32,11 @@ export async function POST(req: NextRequest) {
     }
 
     const event = JSON.parse(rawBody) as StripeWebhookEvent;
-    if (event.livemode === true) {
-      return NextResponse.json(
-        { error: 'Live Stripe events are blocked; test mode only.' },
-        { status: 400 }
-      );
+    const liveMode = isLiveModeStripeKey(process.env.STRIPE_SECRET_KEY);
+    if (Boolean(event.livemode) !== liveMode) {
+      return NextResponse.json({ received: true, ignored: 'mode_mismatch' });
     }
+    const testMode = !liveMode;
 
     const obj = event.data?.object || {};
     const admin = getAdminSupabase();
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
               user_id: userId,
               plan: mapStripeSubscriptionToPlan(nextStatus),
               status: nextStatus,
-              test_mode: true,
+              test_mode: testMode,
               stripe_customer_id: customerId,
               stripe_subscription_id: subscriptionId,
               current_period_end: nextPeriodEnd,
@@ -140,7 +140,7 @@ export async function POST(req: NextRequest) {
             .eq('user_id', userId)
             .maybeSingle();
           if (!existing) {
-            return NextResponse.json({ received: true, testMode: true });
+            return NextResponse.json({ received: true, testMode });
           }
         }
         const { error } = await admin.from('hl_subscriptions').upsert(
@@ -148,7 +148,7 @@ export async function POST(req: NextRequest) {
             user_id: userId,
             plan,
             status,
-            test_mode: true,
+            test_mode: testMode,
             stripe_customer_id: customerId,
             stripe_subscription_id: subscriptionId,
             stripe_price_id: priceId,
@@ -162,7 +162,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ received: true, testMode: true });
+    return NextResponse.json({ received: true, testMode });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Webhook handling failed' },
