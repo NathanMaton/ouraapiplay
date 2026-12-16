@@ -195,8 +195,34 @@ export async function createStripePortalSession(args: {
 export async function cancelStripeSubscription(args: {
   secretKey: string;
   subscriptionId: string;
+  refundLatestInvoice?: boolean;
 }): Promise<void> {
   const key = assertStripeSecretKey(args.secretKey);
+  if (args.refundLatestInvoice) {
+    const subRes = await fetch(
+      `${STRIPE_API_BASE}/subscriptions/${encodeURIComponent(args.subscriptionId)}?expand[]=latest_invoice`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${key}` },
+      }
+    );
+    if (subRes.ok) {
+      const subJson = (await subRes.json().catch(() => ({}))) as {
+        latest_invoice?: { amount_paid?: number; payment_intent?: string | { id?: string } | null };
+      };
+      const inv = subJson.latest_invoice;
+      const pi =
+        typeof inv?.payment_intent === 'string'
+          ? inv.payment_intent
+          : inv?.payment_intent?.id || null;
+      if (pi && Number(inv?.amount_paid || 0) > 0) {
+        await stripePost(key, '/refunds', {
+          payment_intent: pi,
+          reason: 'duplicate',
+        });
+      }
+    }
+  }
   const res = await fetch(
     `${STRIPE_API_BASE}/subscriptions/${encodeURIComponent(args.subscriptionId)}`,
     {

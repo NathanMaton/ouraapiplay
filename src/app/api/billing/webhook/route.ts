@@ -89,6 +89,7 @@ export async function POST(req: NextRequest) {
             await cancelStripeSubscription({
               secretKey,
               subscriptionId,
+              refundLatestInvoice: true,
             });
           }
           return NextResponse.json({
