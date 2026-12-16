@@ -160,6 +160,13 @@ test('coach context uses seven recorded dates and experiment replies match the d
   assert.equal(identifyExperimentResultsQuestion(
     'How is my active experiment affecting HRV?', [experiment]
   ).experiment, experiment);
+  const completed: Experiment = { ...experiment, id: 'completed', title: 'Recovery trial', status: 'completed' };
+  assert.equal(identifyExperimentResultsQuestion(
+    'How is my active experiment affecting HRV and Whoop recovery?', [completed, experiment]
+  ).experiment, experiment);
+  assert.equal(identifyExperimentResultsQuestion(
+    'What were the results of my current experiment for recovery?', [completed, experiment]
+  ).experiment, experiment);
   assert.equal(identifyExperimentResultsQuestion(
     'Compare my next-day recovery with the baseline for my caffeine experiment', [experiment]
   ).lagDays, 1);

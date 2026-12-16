@@ -12,15 +12,17 @@ export function identifyExperimentResultsQuestion(message: string, experiments: 
     return { isResultsQuestion: false };
   }
 
-  const named = experiments.filter((exp) => exp.title.trim() && question.includes(normalized(exp.title)));
+  const explicitlyActive = /\b(?:active|current) (?:experiment|trial|protocol)\b/.test(question);
+  const active = experiments.filter((exp) => exp.status === 'active');
+  const candidates = explicitlyActive ? active : experiments;
+  const named = candidates.filter((exp) => exp.title.trim() && question.includes(normalized(exp.title)));
   const referencesExperiment = /\b(?:experiment|trial|protocol)\b/.test(question);
   const isResultsQuestion = (named.length > 0 || referencesExperiment)
     && /\b(?:result[s]?|baseline|adhered|change[ds]?|working|work|effective|effect|affect\w*|impact\w*|caus\w*|compar\w*|improv\w*|how is|how did)\b/.test(question);
   if (!isResultsQuestion) return { isResultsQuestion };
 
-  const active = experiments.filter((exp) => exp.status === 'active');
   const explicitlyGeneric = /\b(?:my|the|this|current|active) (?:active |current )?(?:experiment|trial|protocol)\b/.test(question);
-  const partial = experiments.filter((exp) => normalized(exp.title).trim().split(' ')
+  const partial = candidates.filter((exp) => normalized(exp.title).trim().split(' ')
     .some((word) => word.length >= 4 && !['experiment', 'trial', 'protocol', 'plus', 'with', 'daily', 'days'].includes(word)
       && question.includes(` ${word} `)));
   const experiment = named.length === 1
