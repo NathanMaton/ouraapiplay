@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSupabase } from '@/lib/supabase';
 import {
+  cancelStripeSubscription,
+  isLiveModeStripeKey,
+  isValidStripeSecretKey,
   mapStripeSubscriptionToPlan,
   verifyStripeWebhookSignature,
 } from '@/lib/stripe';
@@ -31,11 +34,16 @@ export async function POST(req: NextRequest) {
     }
 
     const event = JSON.parse(rawBody) as StripeWebhookEvent;
-    if (event.livemode === true) {
-      return NextResponse.json(
-        { error: 'Live Stripe events are blocked; test mode only.' },
-        { status: 400 }
-      );
+    const isTestEvent = event.livemode === false;
+    const secretKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+    if (isValidStripeSecretKey(secretKey)) {
+      const expectedLive = isLiveModeStripeKey(secretKey);
+      if (Boolean(event.livemode) !== expectedLive) {
+        return NextResponse.json(
+          { error: 'Stripe webhook livemode does not match configured Stripe key mode.' },
+          { status: 400 }
+        );
+      }
     }
 
     const obj = event.data?.object || {};
@@ -51,13 +59,46 @@ export async function POST(req: NextRequest) {
       if (userId) {
         const { data: existing } = await admin
           .from('hl_subscriptions')
-          .select('stripe_subscription_id, status, current_period_end')
+          .select('stripe_subscription_id, status, current_period_end, test_mode')
           .eq('user_id', userId)
           .maybeSingle();
+
+        // Never let a test-mode webhook overwrite an existing live billing record
+        if (isTestEvent && existing && existing.test_mode === false) {
+          return NextResponse.json({
+            received: true,
+            ignored: 'live_record_protected',
+            livemode: Boolean(event.livemode),
+            testMode: isTestEvent,
+          });
+        }
 
         const sameSubscription = Boolean(
           existing && subscriptionId && existing.stripe_subscription_id === subscriptionId
         );
+        const hasDifferentActiveSameModeSub = Boolean(
+          existing &&
+            Boolean(existing.test_mode) === isTestEvent &&
+            existing.stripe_subscription_id &&
+            subscriptionId &&
+            existing.stripe_subscription_id !== subscriptionId &&
+            ['active', 'trialing'].includes(existing.status || '')
+        );
+        if (hasDifferentActiveSameModeSub && subscriptionId) {
+          if (isValidStripeSecretKey(secretKey)) {
+            await cancelStripeSubscription({
+              secretKey,
+              subscriptionId,
+              refundLatestInvoice: true,
+            });
+          }
+          return NextResponse.json({
+            received: true,
+            deduplicated: true,
+            livemode: Boolean(event.livemode),
+            testMode: isTestEvent,
+          });
+        }
         const alreadyCanceled =
           sameSubscription &&
           ['canceled', 'incomplete_expired', 'unpaid'].includes(existing?.status || '');
@@ -88,7 +129,7 @@ export async function POST(req: NextRequest) {
               user_id: userId,
               plan: mapStripeSubscriptionToPlan(nextStatus),
               status: nextStatus,
-              test_mode: true,
+              test_mode: isTestEvent,
               stripe_customer_id: customerId,
               stripe_subscription_id: subscriptionId,
               current_period_end: nextPeriodEnd,
@@ -133,22 +174,35 @@ export async function POST(req: NextRequest) {
       }
 
       if (userId) {
-        if (event.type === 'customer.subscription.deleted') {
-          const { data: existing } = await admin
-            .from('hl_subscriptions')
-            .select('user_id')
-            .eq('user_id', userId)
-            .maybeSingle();
-          if (!existing) {
-            return NextResponse.json({ received: true, testMode: true });
-          }
+        const { data: existing } = await admin
+          .from('hl_subscriptions')
+          .select('user_id, test_mode')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        // Never let a test-mode webhook overwrite an existing live billing record
+        if (isTestEvent && existing && existing.test_mode === false) {
+          return NextResponse.json({
+            received: true,
+            ignored: 'live_record_protected',
+            livemode: Boolean(event.livemode),
+            testMode: isTestEvent,
+          });
+        }
+
+        if (event.type === 'customer.subscription.deleted' && !existing) {
+          return NextResponse.json({
+            received: true,
+            livemode: Boolean(event.livemode),
+            testMode: isTestEvent,
+          });
         }
         const { error } = await admin.from('hl_subscriptions').upsert(
           {
             user_id: userId,
             plan,
             status,
-            test_mode: true,
+            test_mode: isTestEvent,
             stripe_customer_id: customerId,
             stripe_subscription_id: subscriptionId,
             stripe_price_id: priceId,
@@ -162,7 +216,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ received: true, testMode: true });
+    return NextResponse.json({
+      received: true,
+      livemode: Boolean(event.livemode),
+      testMode: isTestEvent,
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Webhook handling failed' },

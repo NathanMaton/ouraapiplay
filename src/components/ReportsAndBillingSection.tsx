@@ -154,7 +154,7 @@ export default function ReportsAndBillingSection({
     setTimeout(() => setCopiedId(null), 2000);
   }
 
-  async function handleUpgradeTestMode() {
+  async function handleUpgrade() {
     setBillingBusy(true);
     setBillingMsg(null);
     try {
@@ -166,7 +166,7 @@ export default function ReportsAndBillingSection({
         window.location.href = res.url;
       }
     } catch (err) {
-      setBillingMsg(err instanceof Error ? err.message : 'Could not start Stripe test checkout');
+      setBillingMsg(err instanceof Error ? err.message : 'Could not start Stripe checkout');
     } finally {
       setBillingBusy(false);
     }
@@ -367,7 +367,7 @@ export default function ReportsAndBillingSection({
         )}
       </div>
 
-      {/* Plan & Billing (Stripe Test Mode Only) */}
+      {/* Plan & Billing */}
       <div className="rounded-2xl border border-[#242e40] bg-[#121720] p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -381,10 +381,17 @@ export default function ReportsAndBillingSection({
               statistics, and shareable clinician links.
             </p>
           </div>
-          <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-            <ShieldCheck className="w-3 h-3" />
-            Stripe Test Mode Only
-          </span>
+          {billing?.testMode ? (
+            <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              <ShieldCheck className="w-3 h-3" />
+              Stripe Test Mode
+            </span>
+          ) : billing?.configured ? (
+            <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <ShieldCheck className="w-3 h-3" />
+              Stripe Checkout Ready
+            </span>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#242e40] bg-[#0a0d12] p-4 text-xs">
@@ -394,10 +401,10 @@ export default function ReportsAndBillingSection({
               {billing?.plan === 'pro' ? (
                 <>
                   <Sparkles className="w-4 h-4 text-emerald-400" />
-                  Lab of One Pro (Test Mode)
+                  {billing.testMode ? 'Lab of One Pro (Test Mode)' : 'Lab of One Pro'}
                 </>
               ) : (
-                'Free (Beta — all Pro features open during test mode)'
+                'Free'
               )}
             </div>
             {billing?.currentPeriodEnd && (
@@ -417,7 +424,11 @@ export default function ReportsAndBillingSection({
                 disabled={billingBusy}
                 className="px-3.5 py-2 rounded-xl border border-[#2c3850] bg-[#121720] text-slate-100 hover:bg-[#192232] font-medium disabled:opacity-50"
               >
-                {billingBusy ? 'Opening...' : 'Manage test billing'}
+                {billingBusy
+                  ? 'Opening...'
+                  : billing.testMode
+                    ? 'Manage test billing'
+                    : 'Manage billing'}
               </button>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
@@ -447,7 +458,7 @@ export default function ReportsAndBillingSection({
                 </div>
                 <button
                   type="button"
-                  onClick={handleUpgradeTestMode}
+                  onClick={handleUpgrade}
                   disabled={
                     billingBusy ||
                     (billing !== null &&
@@ -460,8 +471,8 @@ export default function ReportsAndBillingSection({
                   {billingBusy
                     ? 'Redirecting...'
                     : billing?.trialEligible === false
-                      ? `Upgrade to Pro (${billingInterval === 'year' ? '$79/yr' : '$9/mo'} · Test Mode)`
-                      : `Start 14-day Pro trial (${billingInterval === 'year' ? '$79/yr' : '$9/mo'} · Test Mode)`}
+                      ? `Upgrade to Pro (${billingInterval === 'year' ? '$79/yr' : '$9/mo'}${billing?.testMode ? ' · Test Mode' : ''})`
+                      : `Start 14-day Pro trial (${billingInterval === 'year' ? '$79/yr' : '$9/mo'}${billing?.testMode ? ' · Test Mode' : ''})`}
                 </button>
               </div>
             )}
@@ -470,11 +481,11 @@ export default function ReportsAndBillingSection({
 
         {billing && !billing.configured && (
           <p className="text-[11px] text-slate-400">
-            Pro pricing ($9/mo or $79/yr with a 14-day free trial) is ready for test-mode checkout once{' '}
-            <code className="text-slate-300">STRIPE_SECRET_KEY</code> (<code className="text-slate-300">sk_test_...</code>),{' '}
-            <code className="text-slate-300">STRIPE_PRO_MONTHLY_PRICE_ID</code>, and{' '}
-            <code className="text-slate-300">STRIPE_PRO_ANNUAL_PRICE_ID</code> are set in Vercel. Live
-            charges remain blocked in code until the live Stripe key is wired up.
+            Pro pricing ($9/mo or $79/yr with a 14-day free trial) activates automatically once{' '}
+            <code className="text-slate-300">STRIPE_SECRET_KEY</code>,{' '}
+            <code className="text-slate-300">STRIPE_PRO_MONTHLY_PRICE_ID</code>,{' '}
+            <code className="text-slate-300">STRIPE_PRO_ANNUAL_PRICE_ID</code>, and{' '}
+            <code className="text-slate-300">STRIPE_WEBHOOK_SECRET</code> are set in Vercel.
           </p>
         )}
 

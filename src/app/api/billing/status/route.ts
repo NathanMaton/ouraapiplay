@@ -3,7 +3,8 @@ import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
 import {
   getConfiguredStripeIntervals,
-  isStripeTestModeConfigured,
+  isStripeConfigured,
+  isTestModeStripeKey,
   PRO_PRICING,
 } from '@/lib/stripe';
 
@@ -11,8 +12,9 @@ export async function GET(req: NextRequest) {
   try {
     const { user } = await requireUser(req);
     const admin = getAdminSupabase();
-    const configured = isStripeTestModeConfigured();
+    const configured = isStripeConfigured();
     const intervals = getConfiguredStripeIntervals();
+    const testMode = isTestModeStripeKey(process.env.STRIPE_SECRET_KEY);
 
     const { data, error } = await admin
       .from('hl_subscriptions')
@@ -26,17 +28,19 @@ export async function GET(req: NextRequest) {
       throw error;
     }
 
+    const sameModeSub = data && Boolean(data.test_mode) === testMode ? data : null;
+
     return NextResponse.json({
-      plan: data?.plan === 'pro' ? 'pro' : 'free',
-      status: data?.status || 'inactive',
-      testMode: true,
+      plan: sameModeSub?.plan === 'pro' ? 'pro' : 'free',
+      status: sameModeSub?.status || 'inactive',
+      testMode,
       configured,
       intervals,
       pricing: PRO_PRICING,
-      trialEligible: !data?.stripe_subscription_id,
-      hasCustomer: Boolean(data?.stripe_customer_id),
-      currentPeriodEnd: data?.current_period_end || null,
-      cancelAtPeriodEnd: Boolean(data?.cancel_at_period_end),
+      trialEligible: !sameModeSub?.stripe_subscription_id,
+      hasCustomer: Boolean(sameModeSub?.stripe_customer_id),
+      currentPeriodEnd: sameModeSub?.current_period_end || null,
+      cancelAtPeriodEnd: Boolean(sameModeSub?.cancel_at_period_end),
     });
   } catch (err) {
     if (err instanceof AuthError) {

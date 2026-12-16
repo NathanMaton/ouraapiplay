@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import crypto from 'crypto';
 import { buildClinicianReportSnapshot } from '../src/lib/clinician-report';
 import {
-  assertStripeTestModeKey,
+  assertStripeSecretKey,
   buildStripeCheckoutParams,
+  isLiveModeStripeKey,
   isTestModeStripeKey,
+  isValidStripeSecretKey,
   mapStripeSubscriptionToPlan,
   PRO_PRICING,
-  StripeTestModeError,
+  StripeBillingError,
   verifyStripeWebhookSignature,
 } from '../src/lib/stripe';
 import type { DailySummary, Experiment, ExperimentLog } from '../src/lib/types';
@@ -141,19 +143,26 @@ test('buildClinicianReportSnapshot summarizes CPAP compliance, wearables, experi
   assert.equal(exactSnap.cpap?.compliance4hPct, 0);
 });
 
-test('Stripe helpers enforce test mode only and verify HMAC webhook signatures', () => {
+test('Stripe helpers support live and test keys and verify HMAC webhook signatures', () => {
   assert.equal(isTestModeStripeKey('sk_test_123'), true);
   assert.equal(isTestModeStripeKey('sk_live_123'), false);
-  assert.equal(assertStripeTestModeKey('sk_test_abc'), 'sk_test_abc');
-  assert.throws(() => assertStripeTestModeKey('sk_live_secret'), StripeTestModeError);
-  assert.throws(() => assertStripeTestModeKey(''), StripeTestModeError);
+  assert.equal(isLiveModeStripeKey('sk_live_123'), true);
+  assert.equal(isLiveModeStripeKey('rk_live_123'), true);
+  assert.equal(isValidStripeSecretKey('sk_live_123'), true);
+  assert.equal(isValidStripeSecretKey('sk_test_123'), true);
+  assert.equal(isValidStripeSecretKey('pk_live_123'), false);
+  assert.equal(assertStripeSecretKey('sk_test_abc'), 'sk_test_abc');
+  assert.equal(assertStripeSecretKey('sk_live_secret'), 'sk_live_secret');
+  assert.equal(assertStripeSecretKey('rk_live_secret'), 'rk_live_secret');
+  assert.throws(() => assertStripeSecretKey('pk_live_123'), StripeBillingError);
+  assert.throws(() => assertStripeSecretKey(''), StripeBillingError);
 
   assert.equal(mapStripeSubscriptionToPlan('active'), 'pro');
   assert.equal(mapStripeSubscriptionToPlan('trialing'), 'pro');
   assert.equal(mapStripeSubscriptionToPlan('canceled'), 'free');
 
-  const secret = 'whsec_test_secret';
-  const payload = JSON.stringify({ id: 'evt_1', type: 'checkout.session.completed', livemode: false });
+  const secret = 'whsec_live_secret';
+  const payload = JSON.stringify({ id: 'evt_1', type: 'checkout.session.completed', livemode: true });
   const ts = 1700000000;
   const sig = crypto
     .createHmac('sha256', secret)
