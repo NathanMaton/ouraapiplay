@@ -180,6 +180,12 @@ test('coach context uses seven recorded dates and experiment replies match the d
   assert.equal(identifyExperimentResultsQuestion(
     'Suggest a new experiment to improve my afternoon energy', [experiment]
   ).isResultsQuestion, false);
+  assert.equal(identifyExperimentResultsQuestion(
+    'How did I set up my active experiment?', [experiment]
+  ).isResultsQuestion, false);
+  assert.equal(identifyExperimentResultsQuestion(
+    'How is my current trial set up?', [experiment]
+  ).isResultsQuestion, false);
 });
 
 test('coach calendar defaults to UTC for invalid time zones and crosses month boundaries', () => {

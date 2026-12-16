@@ -11,6 +11,9 @@ export function identifyExperimentResultsQuestion(message: string, experiments: 
   if (/\b(?:design|suggest|propose|plan|create|set up) (?:me )?(?:a|an|another|the next|my next)\b[^.!?]*\b(?:experiment|trial)\b/.test(message.toLowerCase())) {
     return { isResultsQuestion: false };
   }
+  if (/\bhow (?:did i (?:set up|design|plan|configure)|(?:is|was) (?:my|the|this) (?:active |current )?(?:experiment|trial|protocol) (?:set up|designed|configured))\b/.test(question)) {
+    return { isResultsQuestion: false };
+  }
 
   const explicitlyActive = /\b(?:active|current) (?:experiment|trial|protocol)\b/.test(question);
   const active = experiments.filter((exp) => exp.status === 'active');
