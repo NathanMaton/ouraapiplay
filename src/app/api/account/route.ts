@@ -105,14 +105,14 @@ export async function DELETE(req: NextRequest) {
         ok: true,
         deletedUserId: user.id,
         authDeleted: false,
-        note: 'All Health Lab data was deleted; your shared Supabase login was preserved because Health Tracker records exist on this account.',
+        note: 'All Lab of One data was deleted; your shared Supabase login was preserved because Health Tracker records exist on this account.',
       });
     }
 
     const { error: deleteUserErr } = await admin.auth.admin.deleteUser(user.id);
     if (deleteUserErr) {
       return NextResponse.json(
-        { error: `Health Lab data deleted, but auth account removal failed: ${deleteUserErr.message}` },
+        { error: `Lab of One data deleted, but auth account removal failed: ${deleteUserErr.message}` },
         { status: 500 }
       );
     }

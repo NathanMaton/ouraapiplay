@@ -367,7 +367,7 @@ export function SourcesTab({
               </a>
             </div>
             <p className="text-[11px] text-slate-400">
-              Generate a token at Oura Cloud and paste it below. Health Lab encrypts it with AES-256-GCM and syncs your last 30 days immediately.
+              Generate a token at Oura Cloud and paste it below. Lab of One encrypts it with AES-256-GCM and syncs your last 30 days immediately.
             </p>
             <div className="flex gap-2">
               <input
@@ -658,7 +658,7 @@ Authorization: Bearer <supabase_access_token>
           <div>
             <h3 className="text-sm font-semibold text-white">Account, Data Export &amp; Privacy</h3>
             <p className="text-xs text-slate-400">
-              Export all of your Health Lab records anytime or permanently delete your account.
+              Export all of your Lab of One records anytime or permanently delete your account.
             </p>
           </div>
         </div>
@@ -705,7 +705,7 @@ Authorization: Bearer <supabase_access_token>
           <div className="rounded-xl bg-[#0a0d12] border border-rose-500/25 p-4 space-y-3">
             <div className="text-xs font-semibold text-white">Delete account &amp; data</div>
             <p className="text-[11px] text-slate-400">
-              Permanently deletes your Health Lab account, encrypted tokens, CPAP &amp; wearable
+              Permanently deletes your Lab of One account, encrypted tokens, CPAP &amp; wearable
               observations, experiments, check-ins, and chat history. This cannot be undone.
             </p>
             {!showDeleteConfirm ? (

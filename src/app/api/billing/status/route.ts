@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
-import { isStripeTestModeConfigured } from '@/lib/stripe';
+import {
+  getConfiguredStripeIntervals,
+  isStripeTestModeConfigured,
+  PRO_PRICING,
+} from '@/lib/stripe';
 
 export async function GET(req: NextRequest) {
   try {
     const { user } = await requireUser(req);
     const admin = getAdminSupabase();
     const configured = isStripeTestModeConfigured();
+    const intervals = getConfiguredStripeIntervals();
 
     const { data, error } = await admin
       .from('hl_subscriptions')
@@ -24,6 +29,8 @@ export async function GET(req: NextRequest) {
       status: data?.status || 'inactive',
       testMode: true,
       configured,
+      intervals,
+      pricing: PRO_PRICING,
       hasCustomer: Boolean(data?.stripe_customer_id),
       currentPeriodEnd: data?.current_period_end || null,
       cancelAtPeriodEnd: Boolean(data?.cancel_at_period_end),

@@ -32,6 +32,8 @@ interface BillingStatus {
   status: string;
   testMode: boolean;
   configured: boolean;
+  intervals?: { monthly: boolean; annual: boolean };
+  pricing?: { monthlyUsd: number; annualUsd: number; trialDays: number };
   hasCustomer: boolean;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
@@ -58,6 +60,7 @@ export default function ReportsAndBillingSection({
   const [includeNotes, setIncludeNotes] = useState(false);
 
   const [billing, setBilling] = useState<BillingStatus | null>(null);
+  const [billingInterval, setBillingInterval] = useState<'month' | 'year'>('year');
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingMsg, setBillingMsg] = useState<string | null>(null);
 
@@ -154,7 +157,10 @@ export default function ReportsAndBillingSection({
     setBillingBusy(true);
     setBillingMsg(null);
     try {
-      const res = await authFetch('/api/billing/checkout', { method: 'POST' });
+      const res = await authFetch('/api/billing/checkout', {
+        method: 'POST',
+        body: JSON.stringify({ interval: billingInterval }),
+      });
       if (res.url) {
         window.location.href = res.url;
       }
@@ -369,8 +375,9 @@ export default function ReportsAndBillingSection({
               Plan & Billing
             </h3>
             <p className="text-xs text-slate-400 mt-1">
-              Free tier includes CPAP upload (OSCAR/STR.edf & myAir) and the WHOOP/Oura dashboard.
-              Pro unlocks tool-calling AI Coach, deep N-of-1 statistics, and shareable clinician links.
+              Free tier ($0) includes CPAP upload (OSCAR/STR.edf & myAir) and the WHOOP/Oura dashboard.
+              Pro ($9/mo or $79/yr with a 14-day free trial) unlocks tool-calling AI Coach, deep N-of-1
+              statistics, and shareable clinician links.
             </p>
           </div>
           <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
@@ -386,7 +393,7 @@ export default function ReportsAndBillingSection({
               {billing?.plan === 'pro' ? (
                 <>
                   <Sparkles className="w-4 h-4 text-emerald-400" />
-                  Health Lab Pro (Test Mode)
+                  Lab of One Pro (Test Mode)
                 </>
               ) : (
                 'Free (Beta — all Pro features open during test mode)'
@@ -412,24 +419,59 @@ export default function ReportsAndBillingSection({
                 {billingBusy ? 'Opening...' : 'Manage test billing'}
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={handleUpgradeTestMode}
-                disabled={billingBusy || (billing !== null && !billing.configured)}
-                className="px-3.5 py-2 rounded-xl bg-sky-500 text-slate-950 hover:bg-sky-400 font-semibold disabled:opacity-50"
-              >
-                {billingBusy ? 'Redirecting...' : 'Upgrade to Pro (Test Mode)'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg bg-[#121720] border border-[#242e40] p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setBillingInterval('month')}
+                    className={`px-2 py-1 rounded-md font-medium ${
+                      billingInterval === 'month'
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    $9/mo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBillingInterval('year')}
+                    className={`px-2 py-1 rounded-md font-medium ${
+                      billingInterval === 'year'
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    $79/yr
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleUpgradeTestMode}
+                  disabled={
+                    billingBusy ||
+                    (billing !== null &&
+                      !(billingInterval === 'year'
+                        ? billing.intervals?.annual
+                        : billing.intervals?.monthly ?? billing.configured))
+                  }
+                  className="px-3.5 py-2 rounded-xl bg-sky-500 text-slate-950 hover:bg-sky-400 font-semibold disabled:opacity-50"
+                >
+                  {billingBusy
+                    ? 'Redirecting...'
+                    : `Start 14-day Pro trial (${billingInterval === 'year' ? '$79/yr' : '$9/mo'} · Test Mode)`}
+                </button>
+              </div>
             )}
           </div>
         </div>
 
         {billing && !billing.configured && (
           <p className="text-[11px] text-slate-400">
-            Test-mode checkout is wired and ready once <code className="text-slate-300">STRIPE_SECRET_KEY</code>{' '}
-            (<code className="text-slate-300">sk_test_...</code>) and{' '}
-            <code className="text-slate-300">STRIPE_PRO_PRICE_ID</code> are set in Vercel. Live charges
-            are blocked in code until live pricing is approved.
+            Pro pricing ($9/mo or $79/yr with a 14-day free trial) is ready for test-mode checkout once{' '}
+            <code className="text-slate-300">STRIPE_SECRET_KEY</code> (<code className="text-slate-300">sk_test_...</code>),{' '}
+            <code className="text-slate-300">STRIPE_PRO_MONTHLY_PRICE_ID</code>, and{' '}
+            <code className="text-slate-300">STRIPE_PRO_ANNUAL_PRICE_ID</code> are set in Vercel. Live
+            charges remain blocked in code until the live Stripe key is wired up.
           </p>
         )}
 

@@ -107,8 +107,8 @@ export async function GET(req: NextRequest) {
           : buildDailySummaryCsv(dailySummaries);
       const filename =
         scope === 'observations'
-          ? `health-lab-observations-${dateStamp}.csv`
-          : `health-lab-daily-${dateStamp}.csv`;
+          ? `lab-of-one-observations-${dateStamp}.csv`
+          : `lab-of-one-daily-${dateStamp}.csv`;
       const bytes = encoder.encode(csv);
       const stream = new ReadableStream({
         start(controller) {
@@ -171,7 +171,7 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Content-Disposition': `attachment; filename="health-lab-export-${dateStamp}.json"`,
+        'Content-Disposition': `attachment; filename="lab-of-one-export-${dateStamp}.json"`,
         'Cache-Control': 'no-store',
       },
     });

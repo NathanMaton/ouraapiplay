@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Health Lab — CPAP, Wearable & N-of-1 Health Hub',
-    short_name: 'Health Lab',
+    name: 'Lab of One — CPAP, Wearable & N-of-1 Health Hub',
+    short_name: 'Lab of One',
     description:
       'Unite ResMed CPAP, WHOOP & Oura biometrics, structured N-of-1 experiments, and an AI health coach.',
     start_url: '/',

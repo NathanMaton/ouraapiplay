@@ -4,12 +4,12 @@ import SeoLandingPage, { SITE_URL, type SeoPageConfig } from '@/components/SeoLa
 export const config: SeoPageConfig = {
   slug: '/sleephq-alternative',
   badge: 'SleepHQ Comparison',
-  title: 'SleepHQ Alternative for WHOOP & Oura Users — Free | Health Lab',
+  title: 'SleepHQ Alternative for WHOOP & Oura Users — Free | Lab of One',
   description:
-    "Love SleepHQ's CPAP charts but also wear WHOOP or Oura? Health Lab puts AHI, leak and usage next to recovery and HRV. Free to start.",
+    "Love SleepHQ's CPAP charts but also wear WHOOP or Oura? Lab of One puts AHI, leak and usage next to recovery and HRV. Free to start.",
   h1: 'A SleepHQ alternative for CPAP users who also wear WHOOP or Oura',
   subH1:
-    "SleepHQ is excellent for breath-by-breath CPAP analysis, and if waveforms are what you need, keep using it. Health Lab answers a different question: did last night's therapy actually change how recovered you are today?",
+    "SleepHQ is excellent for breath-by-breath CPAP analysis, and if waveforms are what you need, keep using it. Lab of One answers a different question: did last night's therapy actually change how recovered you are today?",
   sections: [
     {
       heading: 'Where SleepHQ is stronger',
@@ -20,7 +20,7 @@ export const config: SeoPageConfig = {
       ],
     },
     {
-      heading: 'Where Health Lab is different',
+      heading: 'Where Lab of One is different',
       bullets: [
         'Direct WHOOP v2 and Oura v2 integrations with daily background sync and a Morning Brief',
         'Automatic night-to-morning alignment putting CPAP AHI, usage, and p95 leak beside HRV, resting HR, and recovery/readiness',
@@ -30,13 +30,13 @@ export const config: SeoPageConfig = {
     },
     {
       heading: 'Using both together',
-      body: 'Many CPAP users keep OSCAR or SleepHQ for deep waveform checks and upload their ResMed STR.edf or OSCAR Summary CSV to Health Lab to track how mask changes, mouth tape, or pressure adjustments correlate with morning WHOOP Recovery or Oura Readiness.',
+      body: 'Many CPAP users keep OSCAR or SleepHQ for deep waveform checks and upload their ResMed STR.edf or OSCAR Summary CSV to Lab of One to track how mask changes, mouth tape, or pressure adjustments correlate with morning WHOOP Recovery or Oura Readiness.',
     },
   ],
   comparison: {
-    headers: ['Feature', 'Health Lab', 'SleepHQ'],
+    headers: ['Feature', 'Lab of One', 'SleepHQ'],
     rows: [
-      ['Price', 'Free core; Pro for Coach, deep stats & reports', 'Free Basic (1 device, 30-day history); Pro $14.90/mo or $149/yr'],
+      ['Price', 'Free core; Pro $9/mo or $79/yr (14-day free trial)', 'Free Basic (1 device, 30-day history); Pro $14.90/mo or $149/yr'],
       ['CPAP import', 'ResMed SD STR.edf, OSCAR Summary CSV, myAir CSV/JSON', 'SD card, Magic Uploader, multi-machine incl. DreamStation & O2 Ring'],
       ['Waveforms & event flags', 'No (nightly summaries only)', 'Yes'],
       ['WHOOP / Oura', 'Direct OAuth connection + daily sync', 'Via Apple / Google Health sync (Pro)'],
@@ -48,9 +48,9 @@ export const config: SeoPageConfig = {
   },
   faqs: [
     {
-      question: 'Should I switch completely from SleepHQ to Health Lab?',
+      question: 'Should I switch completely from SleepHQ to Lab of One?',
       answer:
-        'Only if you only need nightly summaries. If you inspect breath-by-breath flow limitations or event flags, keep SleepHQ or OSCAR alongside Health Lab.',
+        'Only if you only need nightly summaries. If you inspect breath-by-breath flow limitations or event flags, keep SleepHQ or OSCAR alongside Lab of One.',
     },
     {
       question: 'How do I import my CPAP history without giving away my myAir password?',

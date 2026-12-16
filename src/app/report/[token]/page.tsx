@@ -70,7 +70,7 @@ export default function SharedClinicianReportPage() {
             href="/"
             className="inline-block text-xs px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-medium hover:bg-emerald-400"
           >
-            Go to Health Lab
+            Go to Lab of One
           </Link>
         </div>
       </div>
@@ -86,7 +86,7 @@ export default function SharedClinicianReportPage() {
           <div>
             <div className="flex items-center gap-2 text-xs text-emerald-400 print:text-emerald-700 mb-1">
               <Activity className="w-4 h-4" />
-              <span className="font-semibold uppercase tracking-wide">Health Lab · Shared Report</span>
+              <span className="font-semibold uppercase tracking-wide">Lab of One · Shared Report</span>
             </div>
             <h1 className="text-2xl font-bold text-white print:text-slate-900">{snap.title}</h1>
             <p className="text-xs text-slate-400 print:text-slate-600 mt-1">
