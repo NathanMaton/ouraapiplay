@@ -97,6 +97,17 @@ export function OverviewTab({
           ? 'From Oura'
           : 'From your connected wearable';
 
+  const cpapSleepLabel =
+    showOura && showWhoop
+      ? 'Whoop/Oura sleep'
+      : showWhoop
+        ? 'Whoop sleep'
+        : showOura
+          ? 'Oura sleep'
+          : 'wearable sleep';
+  const cpapSleepSeriesName = `${cpapSleepLabel.charAt(0).toUpperCase()}${cpapSleepLabel.slice(1)} (hrs)`;
+
+  const totalCpapNights = dailySummaries.filter((d) => d.cpap_usage_hrs !== null || d.cpap_ahi !== null).length;
   const cpapDays = visible.filter((d) => d.cpap_usage_hrs !== null || d.cpap_ahi !== null);
   const latestCpap = cpapDays[cpapDays.length - 1] || null;
   const cpapAvg = (get: (d: DailySummary) => number | null) => {
@@ -380,9 +391,14 @@ export function OverviewTab({
             <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">CPAP Therapy vs Wearable Sleep</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-white">CPAP Therapy vs Wearable Sleep</h3>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-teal-500/15 text-teal-300 border border-teal-500/30">
+                      {totalCpapNights} {totalCpapNights === 1 ? 'night' : 'nights'}
+                    </span>
+                  </div>
                   <p className="text-xs text-slate-400">
-                    ResMed mask-on hours next to Whoop/Oura sleep, with AHI (events/h). Nights are dated by the wake-up morning.
+                    ResMed mask-on hours next to {cpapSleepLabel}, with AHI (events/h). Nights are dated by the wake-up morning.
                   </p>
                 </div>
                 <Wind className="w-4 h-4 text-teal-300 shrink-0" />
@@ -410,7 +426,7 @@ export function OverviewTab({
                     />
                     <ReferenceLine yAxisId="ahi" y={5} stroke="#f43f5e" strokeDasharray="2 4" />
                     <Bar yAxisId="hrs" dataKey="cpap_usage_hrs" name="CPAP usage (hrs)" fill="#2dd4bf" radius={[4, 4, 0, 0]} />
-                    <Bar yAxisId="hrs" dataKey="combined_sleep_hrs" name="Whoop/Oura sleep (hrs)" fill="#818cf8" radius={[4, 4, 0, 0]} />
+                    <Bar yAxisId="hrs" dataKey="combined_sleep_hrs" name={cpapSleepSeriesName} fill="#818cf8" radius={[4, 4, 0, 0]} />
                     <Line yAxisId="ahi" type="monotone" dataKey="cpap_ahi" name="AHI (events/h)" stroke="#fb923c" strokeWidth={2} dot={{ r: 3 }} connectNulls />
                   </ComposedChart>
                 </ResponsiveContainer>

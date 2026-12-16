@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, getAppBaseUrl, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
-import { getExperimentRecords } from '@/lib/experiment-records';
+import { fetchExperimentRecords } from '@/lib/experiment-records';
 import { readHealthTracker } from '@/lib/health-tracker';
 import { buildDailySummaries, computeExperimentImpact } from '@/lib/analytics';
 import type {
   Experiment,
-  ExperimentLog,
-  HealthObservation,
   HealthSource,
   MediaEvent,
 } from '@/lib/types';
@@ -16,17 +14,14 @@ export async function GET(req: NextRequest) {
   try {
     const { user, token } = await requireUser(req);
     const admin = getAdminSupabase();
-    const [observationsQuery, logsQuery] = getExperimentRecords(admin, user.id);
-
-    const [sourcesRes, obsRes, expsRes, logsRes, mediaRes, healthTracker] = await Promise.all([
+    const [sourcesRes, [observations, logs], expsRes, mediaRes, healthTracker] = await Promise.all([
       admin.from('hl_sources').select('*').eq('user_id', user.id).order('provider'),
-      observationsQuery,
+      fetchExperimentRecords(admin, user.id),
       admin
         .from('hl_experiments')
         .select('*')
         .eq('user_id', user.id)
         .order('started_at', { ascending: false }),
-      logsQuery,
       admin
         .from('hl_media_events')
         .select('*')
@@ -37,9 +32,7 @@ export async function GET(req: NextRequest) {
     ]);
 
     const sources = (sourcesRes.data || []) as HealthSource[];
-    const observations = (obsRes.data || []) as HealthObservation[];
     const experiments = (expsRes.data || []) as Experiment[];
-    const logs = (logsRes.data || []) as ExperimentLog[];
     const mediaEvents = (mediaRes.data || []) as MediaEvent[];
 
     const dailySummaries = buildDailySummaries(observations, logs);

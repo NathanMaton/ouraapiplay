@@ -344,6 +344,8 @@ test('ouraTokenErrorMessage gives a readable message without upstream JSON', () 
   assert.match(ouraTokenErrorMessage(500), /HTTP 500/);
 });
 
+import { fetchAllPaginatedRows } from '../src/lib/experiment-records';
+
 test('coach context states 14-day highs and lows with their dates', () => {
   const csv = [
     'Cycle start time,Recovery score %,Heart rate variability (ms),Wake onset',
@@ -355,4 +357,15 @@ test('coach context states 14-day highs and lows with their dates', () => {
   const { text } = buildAiContextSummary(buildDailySummaries(obs, []), [], [], [], [], getCoachCalendar('UTC'), obs);
   assert.ok(text.includes('Whoop recovery: high 82% on 2026-12-15, low 40% on 2026-12-14, average 62.3% over 3 days'));
   assert.ok(text.includes('HRV: high 73ms on 2026-12-14, low 55ms on 2026-12-13'));
+});
+
+test('fetchAllPaginatedRows walks past PostgREST 1000-row cap until a short page', async () => {
+  const all = Array.from({ length: 1911 }, (_, i) => ({ id: i }));
+  const calls: Array<[number, number]> = [];
+  const rows = await fetchAllPaginatedRows<{ id: number }>(async (from, to) => {
+    calls.push([from, to]);
+    return { data: all.slice(from, to + 1), error: null };
+  }, 1000);
+  assert.equal(rows.length, 1911);
+  assert.deepEqual(calls, [[0, 999], [1000, 1999]]);
 });

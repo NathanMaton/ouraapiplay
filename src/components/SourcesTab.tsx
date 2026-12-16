@@ -434,7 +434,16 @@ export function SourcesTab({
             </div>
             <div>
               <h3 className="text-sm font-semibold text-white">ResMed CPAP (AirSense / AirCurve)</h3>
-              <p className="text-xs text-slate-400">Nightly AHI, usage hours, mask leak &amp; pressure, lined up with Whoop/Oura sleep</p>
+              <p className="text-xs text-slate-400">
+                Nightly AHI, usage hours, mask leak &amp; pressure, lined up with{' '}
+                {oura?.status === 'connected' && whoop?.status === 'connected'
+                  ? 'Whoop/Oura sleep'
+                  : whoop?.status === 'connected'
+                    ? 'Whoop sleep'
+                    : oura?.status === 'connected'
+                      ? 'Oura sleep'
+                      : 'wearable sleep'}
+              </p>
             </div>
           </div>
           <StatusPill status={cpap?.status || 'disconnected'} />
