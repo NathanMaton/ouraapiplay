@@ -94,7 +94,6 @@ export function MarketingHome() {
       url.searchParams.set("tab", "sources");
     } else {
       url.searchParams.delete("interval");
-      url.searchParams.delete("tab");
     }
     window.history.replaceState(null, "", url);
     setAuth({ mode, intent });
