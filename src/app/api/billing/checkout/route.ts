@@ -5,6 +5,7 @@ import {
   assertStripeSecretKey,
   createStripeCheckoutSession,
   isTestModeStripeKey,
+  mapStripeSubscriptionToPlan,
   matchesStripeKeyMode,
   PRO_PRICING,
   resolveStripeProPriceId,
@@ -44,10 +45,19 @@ export async function POST(req: NextRequest) {
     const admin = getAdminSupabase();
     const { data: row } = await admin
       .from('hl_subscriptions')
-      .select('stripe_customer_id, stripe_subscription_id, test_mode')
+      .select('stripe_customer_id, stripe_subscription_id, status, test_mode')
       .eq('user_id', user.id)
       .maybeSingle();
     const existing = matchesStripeKeyMode(row, secretKey) ? row : null;
+    if (existing?.stripe_subscription_id && mapStripeSubscriptionToPlan(existing.status) === 'pro') {
+      return NextResponse.json(
+        {
+          error: 'You already have Lab of One Pro. Use Manage billing to change or cancel your plan.',
+          alreadySubscribed: true,
+        },
+        { status: 409 }
+      );
+    }
 
     const origin = getAppBaseUrl(req);
     const isFirstTrial = !existing?.stripe_subscription_id;
