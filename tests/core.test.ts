@@ -101,8 +101,46 @@ test('buildDailySummaries and computeExperimentImpact calculate baseline vs duri
   assert.match(text, /1 demo\/sample and 1 non-demo/);
   assert.match(text, /0 connected, including 0 live wearable sources/);
   assert.match(text, /no intraday metric timestamps/);
-  assert.match(text, /2 log entries total, 1 distinct adhered dates; 1 baseline days and 1 during days/);
-  assert.match(text, /Whoop Recovery: baseline=60%, during=80% \(\+20% vs baseline\)/);
+  assert.match(text, /2 log entries total\. Dashboard same-day comparison: 1 pre-start baseline days, 1 adhered days, 0 missed days/);
+  assert.match(text, /Whoop Recovery: baseline=60%, during=80%, delta vs pre-start=\+20 pp/);
+  assert.match(text, /AVERAGES FOR THE LAST 2 RECORDED DAYS \(2026-12-01 to 2026-12-05; fewer than 7 available; missing values excluded\):/);
+  assert.match(text, /- Oura readiness: no data/);
+});
+
+test('coach context uses the last seven recorded dates and the dashboard pre-start delta', () => {
+  const recoveries = [58, 52, 64, 49, 61, 67, 63, 10, 74, 79, 82, 71, 84, 81, 86];
+  const energies = [6, 5, 7, 5, 6, 7, 6, 1, 8, 8, 9, 7, 9, 8, 9];
+  const logs: ExperimentLog[] = recoveries.map((_, i) => ({
+    id: String(i), user_id: 'u', experiment_id: 'e', adhered: i > 7,
+    log_date: `2026-12-${String(i * 2 + 1).padStart(2, '0')}`,
+    energy_level: energies[i], focus_level: null, mood_level: null,
+    tags: [], note: '', created_at: '',
+  }));
+  const experiment: Experiment = {
+    id: 'e', user_id: 'u', title: 'Caffeine cutoff and morning sunlight', hypothesis: '', protocol: '',
+    target_metrics: ['recovery_score'], status: 'active', started_at: '2026-12-15',
+    ended_at: null, notes: '', created_at: '', updated_at: '',
+  };
+  const daily = buildDailySummaries([], logs).map((day, i) => ({
+    ...day,
+    whoop_recovery: recoveries[i],
+    oura_readiness: i > 7 ? 83 : 67,
+    combined_sleep_hrs: i > 7 ? 7.7 : 6.8,
+    combined_hrv: i === 8 ? null : i > 7 ? 70.5 : 53.4,
+  }));
+  const { text } = buildAiContextSummary(daily, [experiment], logs, [], [], getCoachCalendar('UTC'), []);
+  assert.ok(text.includes([
+    'AVERAGES FOR THE LAST 7 RECORDED DAYS (2026-12-17 to 2026-12-29; missing values excluded):',
+    '- Energy: 8.3/10',
+    '- Sleep: 7.7h',
+    '- Whoop recovery: 79.6%',
+    '- Oura readiness: 83/100',
+    '- HRV: 70.5ms',
+  ].join('\n')));
+  const dashboardMetric = computeExperimentImpact(experiment, daily, logs).deepStats?.sameDay.metrics[0];
+  assert.equal(dashboardMetric?.deltaVsPreStart, 20.4);
+  assert.match(text, /7 pre-start baseline days, 7 adhered days, 1 missed days/);
+  assert.match(text, /Whoop Recovery: baseline=59\.1%, during=79\.6%, delta vs pre-start=\+20\.4 pp/);
 });
 
 test('coach calendar defaults to UTC for invalid time zones and crosses month boundaries', () => {
