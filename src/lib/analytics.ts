@@ -1,4 +1,4 @@
-import { computeDeepExperimentStats } from './n-of-1-stats';
+import { computeDeepExperimentStats, formatExperimentDelta } from './n-of-1-stats';
 import type {
   DailySummary,
   Experiment,
@@ -427,7 +427,7 @@ export function buildAiContextSummary(
           const deltaStr =
             m.deltaVsPreStart === null
               ? 'no data'
-              : `${m.deltaVsPreStart >= 0 ? '+' : ''}${m.deltaVsPreStart}${m.unit === '%' ? ' pp' : m.unit}`;
+              : formatExperimentDelta(m.deltaVsPreStart, m.unit);
           return `${m.label}: baseline=${baseline}, during=${during}, delta vs pre-start=${deltaStr}`;
         })
         .join(', ');

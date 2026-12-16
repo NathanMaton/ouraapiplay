@@ -1,4 +1,5 @@
-import { computeExperimentImpact, summarizeDailyMetrics } from './analytics';
+import { summarizeDailyMetrics } from './analytics';
+import { computeDeepExperimentStats, formatExperimentDelta } from './n-of-1-stats';
 import type { DailySummary, Experiment, ExperimentLog, HealthObservation, HealthSource } from './types';
 
 export function buildLocalFallbackReply(
@@ -51,10 +52,10 @@ export function buildLocalFallbackReply(
   const active = experiments.filter((exp) => exp.status === 'active');
   if (active.length > 0) {
     const readouts = active.map((exp) => {
-      const impact = computeExperimentImpact(exp, dailySummaries, logs);
-      const deltas = impact.metrics.filter((m) => m.duringAvg !== null).map((m) => {
-        const delta = m.delta === null ? '' : ` (${m.delta >= 0 ? '+' : ''}${m.delta}${m.unit} vs baseline)`;
-        return `${m.label}: ${m.duringAvg}${m.unit}${delta}`;
+      const impact = computeDeepExperimentStats(exp, dailySummaries, logs, { lagDays: 0 });
+      const deltas = impact.metrics.filter((m) => m.adheredAvg !== null).map((m) => {
+        const delta = m.deltaVsPreStart === null ? '' : ` (${formatExperimentDelta(m.deltaVsPreStart, m.unit)} vs pre-start)`;
+        return `${m.label}: ${m.adheredAvg}${m.unit}${delta}`;
       });
       const demo = logs.some((log) => log.experiment_id === exp.id && log.tags?.includes('sample'));
       return `- **${exp.title}**${demo ? ' (includes demo experiment logs)' : ''}: ${deltas.join(', ') || 'Collecting more baseline/adherence days.'}`;

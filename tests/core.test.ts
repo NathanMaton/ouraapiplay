@@ -107,7 +107,7 @@ test('buildDailySummaries and computeExperimentImpact calculate baseline vs duri
   assert.match(text, /- Oura readiness: no data/);
 });
 
-test('coach context uses the last seven recorded dates and the dashboard pre-start delta', () => {
+test('coach context and fallback use the last seven recorded dates and the dashboard pre-start delta', () => {
   const recoveries = [58, 52, 64, 49, 61, 67, 63, 10, 74, 79, 82, 71, 84, 81, 86];
   const energies = [6, 5, 7, 5, 6, 7, 6, 1, 8, 8, 9, 7, 9, 8, 9];
   const logs: ExperimentLog[] = recoveries.map((_, i) => ({
@@ -141,6 +141,9 @@ test('coach context uses the last seven recorded dates and the dashboard pre-sta
   assert.equal(dashboardMetric?.deltaVsPreStart, 20.4);
   assert.match(text, /7 pre-start baseline days, 7 adhered days, 1 missed days/);
   assert.match(text, /Whoop Recovery: baseline=59\.1%, during=79\.6%, delta vs pre-start=\+20\.4 pp/);
+  const fallback = buildLocalFallbackReply(daily, [experiment], logs, [], []);
+  assert.match(fallback, /last 7 recorded days:\s+Energy: \*\*8\.3\/10\*\*/);
+  assert.match(fallback, /Whoop Recovery: 79\.6% \(\+20\.4 pp vs pre-start\)/);
 });
 
 test('coach calendar defaults to UTC for invalid time zones and crosses month boundaries', () => {
