@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './marketing.css';
+import localFont from 'next/font/local';
 import { SITE_URL } from '@/components/SeoLandingPage';
 
 export const metadata: Metadata = {
@@ -25,10 +27,12 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const inter = localFont({ src: './fonts/InterVariable.woff2', weight: '100 900', display: 'swap' });
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark">
-      <body className="bg-[#0a0d12] text-slate-100 antialiased min-h-screen">{children}</body>
+      <body className={`${inter.className} bg-[#0a0d12] text-slate-100 antialiased min-h-screen`}>{children}</body>
     </html>
   );
 }

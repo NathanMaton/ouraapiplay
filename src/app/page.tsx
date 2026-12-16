@@ -24,7 +24,8 @@ import type {
   HealthSource,
   MediaEvent,
 } from '@/lib/types';
-import { AuthGate } from '@/components/AuthGate';
+import { MarketingHome } from '@/components/MarketingHome';
+import { trackFunnel } from '@/lib/funnel-events';
 import { OverviewTab } from '@/components/OverviewTab';
 import { ChatTab } from '@/components/ChatTab';
 import { ExperimentsTab } from '@/components/ExperimentsTab';
@@ -48,34 +49,42 @@ interface DashboardData {
 
 export default function HomePage() {
   const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(false);
 
   useEffect(() => {
     const supabase = getBrowserSupabase();
     supabase.auth.getSession().then(({ data: s }) => {
       setSession(s.session);
-      setAuthReady(true);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      if (s) {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('auth')) {
+          url.searchParams.delete('auth');
+          window.history.replaceState(null, '', url);
+        }
+      }
       setSession(s);
-      setAuthReady(true);
+      if (s && event === 'SIGNED_IN') {
+        try {
+          if (localStorage.getItem('labofone.auth-started')) {
+            localStorage.removeItem('labofone.auth-started');
+            trackFunnel('signup_completed');
+          }
+        } catch { /* Analytics must never block sign-in. */ }
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  if (!authReady) {
-    return (
-      <div role="status" className="min-h-screen flex items-center justify-center bg-[#0a0d12] text-slate-400 text-sm">
-        Loading Lab of One...
-      </div>
-    );
-  }
-
-  return session ? <Dashboard key={session.user.id} session={session} /> : <AuthGate />;
+  // Render the public page in initial HTML, before browser auth resolves.
+  return session ? <Dashboard key={session.user.id} session={session} /> : <MarketingHome />;
 }
 
 function Dashboard({ session }: { session: Session }) {
-  const [tab, setTab] = useState(() => getDashboardTab(new URL(window.location.href)));
+  const [tab, setTab] = useState(() => {
+    const url = new URL(window.location.href);
+    return getDashboardTab(url);
+  });
   const [data, setData] = useState<DashboardData | null>(null);
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [chatHasMore, setChatHasMore] = useState(false);
