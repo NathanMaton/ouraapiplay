@@ -1,6 +1,6 @@
 import { formatExperimentDelta } from './n-of-1-stats';
 import type { DeepExperimentStats } from './n-of-1-stats';
-import type { Experiment } from './types';
+import type { Experiment, ExperimentLog, HealthObservation } from './types';
 
 function normalized(text: string): string {
   return ` ${text.toLowerCase().replaceAll('+', ' plus ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
@@ -34,14 +34,28 @@ export function identifyExperimentResultsQuestion(message: string, experiments: 
   return { isResultsQuestion, experiment, lagDays } as const;
 }
 
-export function renderExperimentResults(experiment: Experiment, stats: DeepExperimentStats): string {
+export function renderExperimentResults(
+  experiment: Experiment,
+  stats: DeepExperimentStats,
+  observations: HealthObservation[],
+  logs: ExperimentLog[],
+): string {
   const duringLabel = stats.adherenceMode === 'logged' ? 'Adhered' : 'In-window (unlogged)';
   const value = (avg: number | null, unit: string) => avg === null ? '—' : `${avg}${unit}`;
+  const sampleCount = observations.filter((o) => o.metadata?.sample === true).length
+    + logs.filter((log) => log.tags?.includes('sample')).length;
+  const provenance = sampleCount === 0 ? [] : [
+    sampleCount === observations.length + logs.length
+      ? 'These figures are based on demo data, not your real readings.'
+      : 'The available records include both demo and non-demo data; these figures may mix them.',
+    '',
+  ];
   return [
     '### Dashboard figures',
     `**${experiment.title.replace(/\s+/g, ' ').trim()}** · ${stats.lagDays ? 'Next-day (+1d lag)' : 'Same-day'}`,
     `Pre-start baseline: ${stats.preStartDays}d · ${duringLabel}: ${stats.adheredDays}d · Missed: ${stats.missedDays}d`,
     '',
+    ...provenance,
     `| Metric | Pre-start average | ${duringLabel} average | Change vs pre-start |`,
     '| --- | --- | --- | --- |',
     ...stats.metrics.map((m) => {

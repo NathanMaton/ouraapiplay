@@ -150,7 +150,7 @@ ${summarizeTrackerForCoach(healthTracker, 14)}`;
     let reply = selectedExperiment
       ? renderExperimentResults(selectedExperiment, computeDeepExperimentStats(
         selectedExperiment, dailySummaries, logs, { lagDays: experimentQuestion.lagDays }
-      ))
+      ), observations, logs)
       : '';
     let usedDashboardFigures = Boolean(reply);
     let usedFallback = false;
@@ -228,7 +228,7 @@ ${summarizeTrackerForCoach(healthTracker, 14)}`;
               if (call.function.name === 'analyze_experiment' && result.stats) {
                 const experiment = experiments.find((exp) => exp.id === result.stats?.experimentId);
                 if (experiment) {
-                  reply = renderExperimentResults(experiment, result.stats);
+                  reply = renderExperimentResults(experiment, result.stats, observations, logs);
                   usedDashboardFigures = true;
                   break;
                 }

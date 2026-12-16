@@ -141,7 +141,11 @@ test('coach context uses seven recorded dates and experiment replies match the d
   const sameDay = computeExperimentImpact(experiment, daily, logs).deepStats?.sameDay;
   assert.ok(sameDay);
   assert.equal(sameDay.metrics[0].deltaVsPreStart, 20.4);
-  const reply = renderExperimentResults(experiment, sameDay);
+  const reply = renderExperimentResults(experiment, sameDay, [], logs);
+  assert.doesNotMatch(reply, /demo data/);
+  const demoLog = { ...logs[0], tags: ['sample'] };
+  assert.match(renderExperimentResults(experiment, sameDay, [], [demoLog]), /based on demo data/);
+  assert.match(renderExperimentResults(experiment, sameDay, [], [demoLog, logs[1]]), /both demo and non-demo data/);
   assert.match(reply, /Pre-start baseline: 7d · Adhered: 7d · Missed: 1d/);
   assert.match(reply, /shows associations, not cause and effect/);
   assert.match(reply, /cannot isolate the changes/);
