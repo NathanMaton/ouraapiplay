@@ -8,6 +8,7 @@ import {
   isLiveModeStripeKey,
   isTestModeStripeKey,
   mapStripeSubscriptionToPlan,
+  matchesStripeKeyMode,
   PRO_PRICING,
   StripeConfigError,
   verifyStripeWebhookSignature,
@@ -205,4 +206,12 @@ test('Stripe helpers accept test and live keys and verify HMAC webhook signature
   });
   assert.equal('subscription_data[trial_period_days]' in returningParams, false);
   assert.equal(returningParams.customer, 'cus_test_1');
+});
+
+test('Stripe billing rows follow the configured key mode', () => {
+  assert.equal(matchesStripeKeyMode({ test_mode: true }, 'sk_test_abc'), true);
+  assert.equal(matchesStripeKeyMode({ test_mode: true }, 'sk_live_abc'), false);
+  assert.equal(matchesStripeKeyMode({ test_mode: false }, 'rk_live_abc'), true);
+  assert.equal(matchesStripeKeyMode(null, 'sk_live_abc'), false);
+
 });

@@ -71,6 +71,13 @@ export function getConfiguredStripeIntervals(): { monthly: boolean; annual: bool
   };
 }
 
+export function matchesStripeKeyMode(
+  row: { test_mode?: boolean | null } | null | undefined,
+  key: string | undefined | null = process.env.STRIPE_SECRET_KEY
+): boolean {
+  return Boolean(row) && Boolean(row?.test_mode) === !isLiveModeStripeKey(key);
+}
+
 export function isStripeConfigured(): boolean {
   const intervals = getConfiguredStripeIntervals();
   return intervals.monthly || intervals.annual;

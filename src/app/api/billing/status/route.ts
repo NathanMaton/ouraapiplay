@@ -5,6 +5,7 @@ import {
   getConfiguredStripeIntervals,
   isLiveModeStripeKey,
   isStripeConfigured,
+  matchesStripeKeyMode,
   PRO_PRICING,
 } from '@/lib/stripe';
 
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
     const configured = isStripeConfigured();
     const intervals = getConfiguredStripeIntervals();
 
-    const { data, error } = await admin
+    const { data: row, error } = await admin
       .from('hl_subscriptions')
       .select(
         'plan, status, test_mode, stripe_customer_id, stripe_subscription_id, current_period_end, cancel_at_period_end'
@@ -26,6 +27,7 @@ export async function GET(req: NextRequest) {
     if (error && error.code !== '42P01' && error.code !== 'PGRST205') {
       throw error;
     }
+    const data = matchesStripeKeyMode(row) ? row : null;
 
     return NextResponse.json({
       plan: data?.plan === 'pro' ? 'pro' : 'free',

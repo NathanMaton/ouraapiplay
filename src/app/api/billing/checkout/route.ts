@@ -5,6 +5,7 @@ import {
   assertStripeSecretKey,
   createStripeCheckoutSession,
   isTestModeStripeKey,
+  matchesStripeKeyMode,
   PRO_PRICING,
   resolveStripeProPriceId,
   StripeConfigError,
@@ -35,11 +36,12 @@ export async function POST(req: NextRequest) {
     }
 
     const admin = getAdminSupabase();
-    const { data: existing } = await admin
+    const { data: row } = await admin
       .from('hl_subscriptions')
-      .select('stripe_customer_id, stripe_subscription_id')
+      .select('stripe_customer_id, stripe_subscription_id, test_mode')
       .eq('user_id', user.id)
       .maybeSingle();
+    const existing = matchesStripeKeyMode(row, secretKey) ? row : null;
 
     const origin = getAppBaseUrl(req);
     const isFirstTrial = !existing?.stripe_subscription_id;
