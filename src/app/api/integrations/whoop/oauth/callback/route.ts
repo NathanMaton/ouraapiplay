@@ -1,35 +1,38 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAppBaseUrl } from '@/lib/auth';
-import { encryptJson, verifyOAuthState } from '@/lib/crypto';
+import { getAppBaseUrl, getWhoopRedirectUri } from '@/lib/auth';
+import { encryptJson, sanitizeOAuthReturnOrigin, verifyOAuthState } from '@/lib/crypto';
 import { getAdminSupabase } from '@/lib/supabase';
 import { syncWhoopForUser, verifyWhoopToken } from '@/lib/whoop';
 
 export async function GET(req: NextRequest) {
-  const baseUrl = getAppBaseUrl(req);
+  const callbackBaseUrl = getAppBaseUrl(req);
   const code = req.nextUrl.searchParams.get('code');
   const state = req.nextUrl.searchParams.get('state');
   const oauthError = req.nextUrl.searchParams.get('error');
 
+  const parsed = state ? verifyOAuthState(state, 'whoop') : null;
+  const returnBaseUrl = sanitizeOAuthReturnOrigin(parsed?.returnOrigin, callbackBaseUrl);
+
   if (oauthError) {
-    return NextResponse.redirect(`${baseUrl}/?tab=sources&error=${encodeURIComponent(oauthError)}`);
+    return NextResponse.redirect(
+      `${returnBaseUrl}/?tab=sources&error=${encodeURIComponent(oauthError)}`
+    );
   }
   if (!code || !state) {
-    return NextResponse.redirect(`${baseUrl}/?tab=sources&error=missing_oauth_params`);
+    return NextResponse.redirect(`${returnBaseUrl}/?tab=sources&error=missing_oauth_params`);
   }
-
-  const parsed = verifyOAuthState(state, 'whoop');
   if (!parsed) {
-    return NextResponse.redirect(`${baseUrl}/?tab=sources&error=invalid_oauth_state`);
+    return NextResponse.redirect(`${returnBaseUrl}/?tab=sources&error=invalid_oauth_state`);
   }
 
   const clientId = process.env.WHOOP_CLIENT_ID;
   const clientSecret = process.env.WHOOP_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
-    return NextResponse.redirect(`${baseUrl}/?tab=sources&error=whoop_oauth_not_configured`);
+    return NextResponse.redirect(`${returnBaseUrl}/?tab=sources&error=whoop_oauth_not_configured`);
   }
 
   try {
-    const redirectUri = `${baseUrl}/api/integrations/whoop/oauth/callback`;
+    const redirectUri = getWhoopRedirectUri(req);
     const tokenRes = await fetch('https://api.prod.whoop.com/oauth/oauth2/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -45,7 +48,7 @@ export async function GET(req: NextRequest) {
     if (!tokenRes.ok) {
       const txt = await tokenRes.text();
       return NextResponse.redirect(
-        `${baseUrl}/?tab=sources&error=${encodeURIComponent(`Whoop token exchange failed: ${txt.slice(0, 120)}`)}`
+        `${returnBaseUrl}/?tab=sources&error=${encodeURIComponent(`Whoop token exchange failed: ${txt.slice(0, 120)}`)}`
       );
     }
 
@@ -92,9 +95,9 @@ export async function GET(req: NextRequest) {
     });
 
     await syncWhoopForUser(admin, parsed.userId, 30);
-    return NextResponse.redirect(`${baseUrl}/?tab=sources&connected=whoop`);
+    return NextResponse.redirect(`${returnBaseUrl}/?tab=sources&connected=whoop`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Whoop OAuth failed';
-    return NextResponse.redirect(`${baseUrl}/?tab=sources&error=${encodeURIComponent(msg)}`);
+    return NextResponse.redirect(`${returnBaseUrl}/?tab=sources&error=${encodeURIComponent(msg)}`);
   }
 }

@@ -41,3 +41,21 @@ export function getAppBaseUrl(req?: NextRequest): string {
   }
   return 'http://localhost:3000';
 }
+
+export const REGISTERED_WHOOP_CALLBACK_URL =
+  'https://ouraapiplay.vercel.app/api/integrations/whoop/oauth/callback';
+
+export function getWhoopRedirectUri(req?: NextRequest): string {
+  const override = process.env.WHOOP_REDIRECT_URI?.trim();
+  if (override) return override;
+  const baseUrl = getAppBaseUrl(req);
+  try {
+    const { hostname } = new URL(baseUrl);
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return `${baseUrl}/api/integrations/whoop/oauth/callback`;
+    }
+  } catch {
+    // Fall back to registered production callback URL
+  }
+  return REGISTERED_WHOOP_CALLBACK_URL;
+}
