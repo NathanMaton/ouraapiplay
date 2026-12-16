@@ -34,6 +34,7 @@ interface BillingStatus {
   configured: boolean;
   intervals?: { monthly: boolean; annual: boolean };
   pricing?: { monthlyUsd: number; annualUsd: number; trialDays: number };
+  trialEligible?: boolean;
   hasCustomer: boolean;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
@@ -458,7 +459,9 @@ export default function ReportsAndBillingSection({
                 >
                   {billingBusy
                     ? 'Redirecting...'
-                    : `Start 14-day Pro trial (${billingInterval === 'year' ? '$79/yr' : '$9/mo'} · Test Mode)`}
+                    : billing?.trialEligible === false
+                      ? `Upgrade to Pro (${billingInterval === 'year' ? '$79/yr' : '$9/mo'} · Test Mode)`
+                      : `Start 14-day Pro trial (${billingInterval === 'year' ? '$79/yr' : '$9/mo'} · Test Mode)`}
                 </button>
               </div>
             )}

@@ -16,7 +16,9 @@ export async function GET(req: NextRequest) {
 
     const { data, error } = await admin
       .from('hl_subscriptions')
-      .select('plan, status, test_mode, stripe_customer_id, current_period_end, cancel_at_period_end')
+      .select(
+        'plan, status, test_mode, stripe_customer_id, stripe_subscription_id, current_period_end, cancel_at_period_end'
+      )
       .eq('user_id', user.id)
       .maybeSingle();
 
@@ -31,6 +33,7 @@ export async function GET(req: NextRequest) {
       configured,
       intervals,
       pricing: PRO_PRICING,
+      trialEligible: !data?.stripe_subscription_id,
       hasCustomer: Boolean(data?.stripe_customer_id),
       currentPeriodEnd: data?.current_period_end || null,
       cancelAtPeriodEnd: Boolean(data?.cancel_at_period_end),
