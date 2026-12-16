@@ -144,7 +144,9 @@ export function buildStripeCheckoutParams(args: {
     allow_promotion_codes: 'true',
   };
   if (args.trialPeriodDays && args.trialPeriodDays > 0) {
-    params['subscription_data[trial_period_days]'] = String(Math.floor(args.trialPeriodDays));
+    const days = String(Math.floor(args.trialPeriodDays));
+    params['subscription_data[trial_period_days]'] = days;
+    params['metadata[trial_period_days]'] = days;
   }
   if (args.customerId) {
     params.customer = args.customerId;

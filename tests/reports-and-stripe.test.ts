@@ -186,6 +186,7 @@ test('Stripe helpers enforce test mode only and verify HMAC webhook signatures',
     trialPeriodDays: PRO_PRICING.trialDays,
   });
   assert.equal(trialParams['subscription_data[trial_period_days]'], '14');
+  assert.equal(trialParams['metadata[trial_period_days]'], '14');
   assert.equal(trialParams['line_items[0][price]'], 'price_test_annual');
 
   const returningParams = buildStripeCheckoutParams({
