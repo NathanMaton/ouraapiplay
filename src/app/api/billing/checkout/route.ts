@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
       customerId: sameModeSub?.stripe_customer_id || null,
       trialPeriodDays: isFirstTrial ? PRO_PRICING.trialDays : undefined,
       successUrl: `${origin}/?tab=sources&billing=success`,
-      cancelUrl: `${origin}/?tab=sources&billing=canceled`,
+      cancelUrl: `${origin}/?tab=sources&billing=canceled&plan=pro&interval=${interval}`,
     });
 
     return NextResponse.json({

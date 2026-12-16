@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { clearSignupIntent, readSignupIntent, saveSignupIntent } from '@/lib/signup-intent';
+import { trackFunnel } from '@/lib/funnel-events';
 import {
   Check,
   Copy,
@@ -61,7 +63,10 @@ export default function ReportsAndBillingSection({
   const [includeNotes, setIncludeNotes] = useState(false);
 
   const [billing, setBilling] = useState<BillingStatus | null>(null);
-  const [billingInterval, setBillingInterval] = useState<'month' | 'year'>('year');
+  const [billingInterval, setBillingInterval] = useState<'month' | 'year'>(() => {
+    const intent = readSignupIntent();
+    return intent?.plan === 'pro' ? intent.interval : 'year';
+  });
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingMsg, setBillingMsg] = useState<string | null>(null);
 
@@ -102,6 +107,23 @@ export default function ReportsAndBillingSection({
   useEffect(() => {
     if (accessToken) loadAll();
   }, [accessToken, loadAll]);
+
+  useEffect(() => {
+    if (readSignupIntent()?.plan === 'pro') document.getElementById('plan-billing')?.scrollIntoView({ block: 'center' });
+  }, []);
+
+  useEffect(() => {
+    if (billing?.plan === 'pro') clearSignupIntent();
+  }, [billing?.plan]);
+
+  function selectInterval(interval: 'month' | 'year') {
+    setBillingInterval(interval);
+    saveSignupIntent({ plan: 'pro', interval });
+    const url = new URL(window.location.href);
+    url.searchParams.set('plan', 'pro');
+    url.searchParams.set('interval', interval);
+    window.history.replaceState(null, '', url);
+  }
 
   async function handleCreateReport(e: React.FormEvent) {
     e.preventDefault();
@@ -163,6 +185,7 @@ export default function ReportsAndBillingSection({
         body: JSON.stringify({ interval: billingInterval }),
       });
       if (res.url) {
+        trackFunnel('checkout_started', billingInterval);
         window.location.href = res.url;
       }
     } catch (err) {
@@ -368,7 +391,7 @@ export default function ReportsAndBillingSection({
       </div>
 
       {/* Plan & Billing */}
-      <div className="rounded-2xl border border-[#242e40] bg-[#121720] p-6 space-y-4">
+      <div id="plan-billing" className="rounded-2xl border border-[#242e40] bg-[#121720] p-6 space-y-4 scroll-mt-24">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white flex items-center gap-2">
@@ -435,7 +458,8 @@ export default function ReportsAndBillingSection({
                 <div className="inline-flex rounded-lg bg-[#121720] border border-[#242e40] p-0.5 text-[11px]">
                   <button
                     type="button"
-                    onClick={() => setBillingInterval('month')}
+                    onClick={() => selectInterval('month')}
+                    aria-pressed={billingInterval === 'month'}
                     className={`px-2 py-1 rounded-md font-medium ${
                       billingInterval === 'month'
                         ? 'bg-sky-500 text-slate-950'
@@ -446,7 +470,8 @@ export default function ReportsAndBillingSection({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setBillingInterval('year')}
+                    onClick={() => selectInterval('year')}
+                    aria-pressed={billingInterval === 'year'}
                     className={`px-2 py-1 rounded-md font-medium ${
                       billingInterval === 'year'
                         ? 'bg-sky-500 text-slate-950'

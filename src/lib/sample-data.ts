@@ -1,5 +1,27 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+// Public, deterministic, synthetic fixtures. No account, token or database writes.
+export const SAMPLE_MORNINGS = [
+  { date: 'Jun 12', fullDate: 'June 12, 2026', usage: 7.3, ahi: 2.2, leak: 11.8, recovery: 74, hrv: 66, energy: 8 },
+  { date: 'Jun 13', fullDate: 'June 13, 2026', usage: 7.5, ahi: 1.9, leak: 10.4, recovery: 79, hrv: 71, energy: 8 },
+  { date: 'Jun 14', fullDate: 'June 14, 2026', usage: 7.7, ahi: 1.6, leak: 9.2, recovery: 82, hrv: 74, energy: 9 },
+  { date: 'Jun 15', fullDate: 'June 15, 2026', usage: 7.0, ahi: 2.8, leak: 15.3, recovery: null, hrv: null, energy: 7 },
+] as const;
+
+export const SAMPLE_EXPERIMENT = {
+  title: 'No caffeine after 1pm', baseline: [58, 52, 64, 49, 61, 67, 63],
+  trial: [74, 79, 82, 71, 84, 81, 86], missed: 1, missing: 1,
+} as const;
+
+export const SAMPLE_REPORT_NIGHTS = Array.from({ length: 30 }, (_, i) => {
+  const date = new Date(Date.UTC(2026, 4, 17 + i)).toISOString().slice(0, 10);
+  const morning = i >= 26 ? SAMPLE_MORNINGS[i - 26] : null;
+  return { date, usage: morning?.usage ?? Number((6.1 + (i % 9) * 0.2).toFixed(1)),
+    ahi: morning?.ahi ?? Number((1.5 + (i % 7) * 0.3).toFixed(1)),
+    leak: morning?.leak ?? Number((8.2 + (i % 8) * 1.1).toFixed(1)),
+    recovery: morning ? morning.recovery : 59 + (i % 10) * 3 };
+});
+
 function daysAgo(n: number): string {
   const d = new Date();
   d.setUTCDate(d.getUTCDate() - n);
