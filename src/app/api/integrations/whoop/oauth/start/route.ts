@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { AuthError, getAppBaseUrl, requireUser } from '@/lib/auth';
-import { signOAuthState } from '@/lib/crypto';
+import { AuthError, getAppBaseUrl, getWhoopRedirectUri, requireUser } from '@/lib/auth';
+import { sanitizeOAuthReturnOrigin, signOAuthState } from '@/lib/crypto';
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,8 +15,14 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    const redirectUri = `${getAppBaseUrl(req)}/api/integrations/whoop/oauth/callback`;
-    const state = signOAuthState({ userId: user.id, provider: 'whoop', ts: Date.now() });
+    const returnOrigin = sanitizeOAuthReturnOrigin(getAppBaseUrl(req), 'https://labofone.app');
+    const redirectUri = getWhoopRedirectUri(req);
+    const state = signOAuthState({
+      userId: user.id,
+      provider: 'whoop',
+      ts: Date.now(),
+      returnOrigin,
+    });
     const params = new URLSearchParams({
       response_type: 'code',
       client_id: clientId,
@@ -27,6 +33,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       authorizeUrl: `https://api.prod.whoop.com/oauth/oauth2/auth?${params.toString()}`,
       redirectUri,
+      returnOrigin,
     });
   } catch (err) {
     if (err instanceof AuthError) {

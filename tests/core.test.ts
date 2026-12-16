@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AuthApiError, GoTrueClient } from '@supabase/supabase-js';
-import { encryptJson, decryptJson, signOAuthState, verifyOAuthState } from '../src/lib/crypto';
+import { encryptJson, decryptJson, sanitizeOAuthReturnOrigin, signOAuthState, verifyOAuthState } from '../src/lib/crypto';
 import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, getCoachCalendar, hasOuraData, hasWearableData, hasWhoopData } from '../src/lib/analytics';
 import { ouraTokenErrorMessage } from '../src/lib/oura';
 import { isCalendarDate, localDate } from '../src/lib/dates';
@@ -21,12 +21,31 @@ test('encryptJson and decryptJson round-trip credentials safely', () => {
   assert.deepEqual(dec, secret);
 });
 
-test('signOAuthState and verifyOAuthState validate provider and signature', () => {
-  const state = signOAuthState({ userId: 'user-1', provider: 'whoop', ts: Date.now() });
+test('signOAuthState and verifyOAuthState validate provider, signature, and safe returnOrigin', () => {
+  const state = signOAuthState({
+    userId: 'user-1',
+    provider: 'whoop',
+    ts: Date.now(),
+    returnOrigin: 'https://labofone.app',
+  });
   const ok = verifyOAuthState(state, 'whoop');
   assert.equal(ok?.userId, 'user-1');
+  assert.equal(ok?.returnOrigin, 'https://labofone.app');
   assert.equal(verifyOAuthState(state, 'oura'), null);
   assert.equal(verifyOAuthState(state + 'x', 'whoop'), null);
+
+  assert.equal(
+    sanitizeOAuthReturnOrigin('https://labofone.app', 'https://ouraapiplay.vercel.app'),
+    'https://labofone.app'
+  );
+  assert.equal(
+    sanitizeOAuthReturnOrigin('https://ouraapiplay.vercel.app', 'https://labofone.app'),
+    'https://ouraapiplay.vercel.app'
+  );
+  assert.equal(
+    sanitizeOAuthReturnOrigin('https://evil.example.com', 'https://ouraapiplay.vercel.app'),
+    'https://ouraapiplay.vercel.app'
+  );
 });
 
 test('buildDailySummaries and computeExperimentImpact calculate baseline vs during deltas', () => {
