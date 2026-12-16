@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
-import { getExperimentRecords } from '@/lib/experiment-records';
+import { fetchExperimentRecords } from '@/lib/experiment-records';
 import { buildAiContextSummary, buildDailySummaries, getCoachCalendar } from '@/lib/analytics';
 import { buildLocalFallbackReply } from '@/lib/coach-fallback';
 import { COACH_TOOL_DEFINITIONS, executeCoachTool } from '@/lib/coach-tools';
@@ -9,8 +9,6 @@ import { readHealthTracker } from '@/lib/health-tracker';
 import { summarizeTrackerForCoach } from '@/lib/health-tracker-summary';
 import type {
   Experiment,
-  ExperimentLog,
-  HealthObservation,
   HealthSource,
   MediaEvent,
 } from '@/lib/types';
@@ -78,16 +76,14 @@ export async function POST(req: NextRequest) {
 
     const admin = getAdminSupabase();
 
-    const [observationsQuery, logsQuery] = getExperimentRecords(admin, user.id);
-    const [sourcesRes, obsRes, expsRes, logsRes, mediaRes, historyRes, healthTracker] = await Promise.all([
+    const [sourcesRes, [observations, logs], expsRes, mediaRes, historyRes, healthTracker] = await Promise.all([
       admin.from('hl_sources').select('*').eq('user_id', user.id),
-      observationsQuery,
+      fetchExperimentRecords(admin, user.id),
       admin
         .from('hl_experiments')
         .select('*')
         .eq('user_id', user.id)
         .order('started_at', { ascending: false }),
-      logsQuery,
       admin
         .from('hl_media_events')
         .select('*')
@@ -104,9 +100,7 @@ export async function POST(req: NextRequest) {
     ]);
 
     const sources = (sourcesRes.data || []) as HealthSource[];
-    const observations = (obsRes.data || []) as HealthObservation[];
     const experiments = (expsRes.data || []) as Experiment[];
-    const logs = (logsRes.data || []) as ExperimentLog[];
     const mediaEvents = (mediaRes.data || []) as MediaEvent[];
     const history = ((historyRes.data || []) as Array<{ role: string; content: string }>).reverse();
 
