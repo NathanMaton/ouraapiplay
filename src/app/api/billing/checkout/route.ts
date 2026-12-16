@@ -49,7 +49,8 @@ export async function POST(req: NextRequest) {
       .eq('user_id', user.id)
       .maybeSingle();
     const existing = matchesStripeKeyMode(row, secretKey) ? row : null;
-    if (existing?.stripe_subscription_id && mapStripeSubscriptionToPlan(existing.status) === 'pro') {
+    const activeRow = existing || (row?.test_mode === false ? row : null);
+    if (activeRow?.stripe_subscription_id && mapStripeSubscriptionToPlan(activeRow.status) === 'pro') {
       return NextResponse.json(
         {
           error: 'You already have Lab of One Pro. Use Manage billing to change or cancel your plan.',
