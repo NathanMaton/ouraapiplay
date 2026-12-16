@@ -206,20 +206,50 @@ export async function cancelStripeSubscription(args: {
         headers: { Authorization: `Bearer ${key}` },
       }
     );
-    if (subRes.ok) {
-      const subJson = (await subRes.json().catch(() => ({}))) as {
-        latest_invoice?: { amount_paid?: number; payment_intent?: string | { id?: string } | null };
-      };
-      const inv = subJson.latest_invoice;
-      const pi =
-        typeof inv?.payment_intent === 'string'
-          ? inv.payment_intent
-          : inv?.payment_intent?.id || null;
-      if (pi && Number(inv?.amount_paid || 0) > 0) {
-        await stripePost(key, '/refunds', {
-          payment_intent: pi,
-          reason: 'duplicate',
-        });
+    if (subRes.status === 404) {
+      return;
+    }
+    if (!subRes.ok) {
+      const errJson = (await subRes.json().catch(() => ({}))) as { error?: { message?: string } };
+      throw new StripeBillingError(
+        errJson.error?.message || `Failed to inspect Stripe subscription invoice (${subRes.status})`,
+        subRes.status >= 400 && subRes.status < 500 ? subRes.status : 502
+      );
+    }
+    const subJson = (await subRes.json().catch(() => ({}))) as {
+      latest_invoice?: { amount_paid?: number; payment_intent?: string | { id?: string } | null };
+    };
+    const inv = subJson.latest_invoice;
+    const pi =
+      typeof inv?.payment_intent === 'string'
+        ? inv.payment_intent
+        : inv?.payment_intent?.id || null;
+    if (pi && Number(inv?.amount_paid || 0) > 0) {
+      const refundBody = new URLSearchParams({
+        payment_intent: pi,
+        reason: 'duplicate',
+      });
+      const refundRes = await fetch(`${STRIPE_API_BASE}/refunds`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${key}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: refundBody.toString(),
+      });
+      if (!refundRes.ok) {
+        const refundJson = (await refundRes.json().catch(() => ({}))) as {
+          error?: { code?: string; message?: string };
+        };
+        const alreadyRefunded =
+          refundJson.error?.code === 'charge_already_refunded' ||
+          /already been refunded/i.test(refundJson.error?.message || '');
+        if (!alreadyRefunded) {
+          throw new StripeBillingError(
+            refundJson.error?.message || `Failed to refund duplicate charge (${refundRes.status})`,
+            refundRes.status >= 400 && refundRes.status < 500 ? refundRes.status : 502
+          );
+        }
       }
     }
   }
