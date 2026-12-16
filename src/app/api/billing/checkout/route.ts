@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { AuthError, requireUser } from '@/lib/auth';
+import { AuthError, getAppBaseUrl, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
 import {
   assertStripeTestModeKey,
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
       .eq('user_id', user.id)
       .maybeSingle();
 
-    const origin = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/$/, '');
+    const origin = getAppBaseUrl(req);
     const isFirstTrial = !existing?.stripe_subscription_id;
     const session = await createStripeTestCheckoutSession({
       secretKey,
