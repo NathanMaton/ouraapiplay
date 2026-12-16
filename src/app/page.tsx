@@ -25,7 +25,6 @@ import type {
   MediaEvent,
 } from '@/lib/types';
 import { MarketingHome } from '@/components/MarketingHome';
-import { readSignupIntent } from '@/lib/signup-intent';
 import { trackFunnel } from '@/lib/funnel-events';
 import { OverviewTab } from '@/components/OverviewTab';
 import { ChatTab } from '@/components/ChatTab';
@@ -77,7 +76,6 @@ export default function HomePage() {
 function Dashboard({ session }: { session: Session }) {
   const [tab, setTab] = useState(() => {
     const url = new URL(window.location.href);
-    if (!url.searchParams.has('tab') && readSignupIntent()?.plan === 'pro') return 'sources' as const;
     return getDashboardTab(url);
   });
   const [data, setData] = useState<DashboardData | null>(null);
