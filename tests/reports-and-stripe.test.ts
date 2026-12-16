@@ -4,8 +4,10 @@ import crypto from 'crypto';
 import { buildClinicianReportSnapshot } from '../src/lib/clinician-report';
 import {
   assertStripeTestModeKey,
+  buildStripeCheckoutParams,
   isTestModeStripeKey,
   mapStripeSubscriptionToPlan,
+  PRO_PRICING,
   StripeTestModeError,
   verifyStripeWebhookSignature,
 } from '../src/lib/stripe';
@@ -170,4 +172,30 @@ test('Stripe helpers enforce test mode only and verify HMAC webhook signatures',
     verifyStripeWebhookSignature(payload, `t=${ts},v1=deadbeef`, secret, ts + 10),
     false
   );
+
+  assert.equal(PRO_PRICING.monthlyUsd, 9);
+  assert.equal(PRO_PRICING.annualUsd, 79);
+  assert.equal(PRO_PRICING.trialDays, 14);
+
+  const trialParams = buildStripeCheckoutParams({
+    priceId: 'price_test_annual',
+    userId: 'user-1',
+    email: 'test@example.com',
+    successUrl: 'https://labofone.app/?tab=sources&billing=success',
+    cancelUrl: 'https://labofone.app/?tab=sources&billing=canceled',
+    trialPeriodDays: PRO_PRICING.trialDays,
+  });
+  assert.equal(trialParams['subscription_data[trial_period_days]'], '14');
+  assert.equal(trialParams['metadata[trial_period_days]'], '14');
+  assert.equal(trialParams['line_items[0][price]'], 'price_test_annual');
+
+  const returningParams = buildStripeCheckoutParams({
+    priceId: 'price_test_monthly',
+    userId: 'user-1',
+    customerId: 'cus_test_1',
+    successUrl: 'https://labofone.app/?tab=sources&billing=success',
+    cancelUrl: 'https://labofone.app/?tab=sources&billing=canceled',
+  });
+  assert.equal('subscription_data[trial_period_days]' in returningParams, false);
+  assert.equal(returningParams.customer, 'cus_test_1');
 });

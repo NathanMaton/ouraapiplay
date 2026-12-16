@@ -59,7 +59,7 @@ export async function loginMyAir(creds: MyAirCredentials, fetchImpl: FetchLike =
   });
   const authn = await readJson(authnRes, 'sign-in');
   if (authn.status === 'MFA_REQUIRED') {
-    throw new Error('myAir asked for an email verification code, which Health Lab cannot answer yet. Use the file upload instead.');
+    throw new Error('myAir asked for an email verification code, which Lab of One cannot answer yet. Use the file upload instead.');
   }
   if (authn.status !== 'SUCCESS' || typeof authn.sessionToken !== 'string') {
     throw new Error(

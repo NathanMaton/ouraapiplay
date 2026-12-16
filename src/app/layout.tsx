@@ -1,15 +1,17 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { SITE_URL } from '@/components/SeoLandingPage';
 
 export const metadata: Metadata = {
-  title: 'Health Lab — CPAP, Wearable & N-of-1 Experiment Hub',
+  metadataBase: new URL(SITE_URL),
+  title: 'Lab of One — CPAP, Wearable & N-of-1 Experiment Hub',
   description:
     'Unite ResMed CPAP therapy, WHOOP & Oura biometrics, statistical N-of-1 experiments, shareable clinician reports, and an AI health coach.',
-  applicationName: 'Health Lab',
+  applicationName: 'Lab of One',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Health Lab',
+    title: 'Lab of One',
   },
   icons: {
     icon: '/icon.svg',

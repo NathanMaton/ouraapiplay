@@ -4,12 +4,12 @@ import SeoLandingPage, { SITE_URL, type SeoPageConfig } from '@/components/SeoLa
 export const config: SeoPageConfig = {
   slug: '/guava-alternative',
   badge: 'Guava Health Comparison',
-  title: 'Guava Health Alternative with CPAP Data | Health Lab',
+  title: 'Guava Health Alternative with CPAP Data | Lab of One',
   description:
-    'Guava Health is great for records and labs. If you need ResMed CPAP data next to WHOOP and Oura plus personal experiments, try Health Lab free.',
+    'Guava Health is great for records and labs. If you need ResMed CPAP data next to WHOOP and Oura plus personal experiments, try Lab of One free.',
   h1: 'A Guava Health alternative built for CPAP + wearable data',
   subH1:
-    'Guava is a broad health hub for medical records, lab PDFs, symptoms, and family sharing. Health Lab is narrower: it is built for people on CPAP who track wearable recovery and want to run structured self-experiments.',
+    'Guava is a broad health hub for medical records, lab PDFs, symptoms, and family sharing. Lab of One is narrower: it is built for people on CPAP who track wearable recovery and want to run structured self-experiments.',
   sections: [
     {
       heading: 'Choose Guava Health if you need…',
@@ -20,7 +20,7 @@ export const config: SeoPageConfig = {
       ],
     },
     {
-      heading: 'Choose Health Lab if you need…',
+      heading: 'Choose Lab of One if you need…',
       bullets: [
         'Native ResMed CPAP parsing (SD card STR.edf, OSCAR Summary CSV, myAir CSV/JSON)',
         'Wake-day alignment pairing each CPAP therapy night with next-morning WHOOP Recovery and Oura Readiness',
@@ -30,9 +30,9 @@ export const config: SeoPageConfig = {
     },
   ],
   comparison: {
-    headers: ['Feature', 'Health Lab', 'Guava Health'],
+    headers: ['Feature', 'Lab of One', 'Guava Health'],
     rows: [
-      ['Price', 'Free core; Pro tier for Coach, deep stats & reports', 'Free; Premium $8/mo or $78/yr'],
+      ['Price', 'Free core; Pro $9/mo or $79/yr (14-day free trial)', 'Free; Premium $8/mo or $78/yr'],
       ['ResMed CPAP / OSCAR import', 'Yes (STR.edf, OSCAR CSV, myAir)', 'No native CPAP parser'],
       ['WHOOP + Oura', 'Yes (direct + daily sync)', 'Yes (+ Garmin, Fitbit, Apple Health, Dexcom, Withings)'],
       ['Medical records & lab PDFs', 'No', 'Yes (patient portals, lab extraction)'],
@@ -44,12 +44,12 @@ export const config: SeoPageConfig = {
   },
   faqs: [
     {
-      question: 'Does Health Lab import medical records or blood lab PDFs?',
+      question: 'Does Lab of One import medical records or blood lab PDFs?',
       answer:
-        'No. Health Lab is focused strictly on CPAP therapy, WHOOP/Oura telemetry, daily check-ins, and personal experiments. Guava Health is better suited for medical records and labs.',
+        'No. Lab of One is focused strictly on CPAP therapy, WHOOP/Oura telemetry, daily check-ins, and personal experiments. Guava Health is better suited for medical records and labs.',
     },
     {
-      question: 'Is Health Lab free to use?',
+      question: 'Is Lab of One free to use?',
       answer:
         'Yes. The CPAP upload workflow, WHOOP/Oura dashboard, Morning Brief, daily check-ins, basic experiments, and CSV/JSON export are free with no card required.',
     },

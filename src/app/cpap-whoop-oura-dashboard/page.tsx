@@ -4,16 +4,16 @@ import SeoLandingPage, { SITE_URL, type SeoPageConfig } from '@/components/SeoLa
 export const config: SeoPageConfig = {
   slug: '/cpap-whoop-oura-dashboard',
   badge: 'Free CPAP + Wearable Dashboard',
-  title: 'CPAP + WHOOP & Oura Dashboard — Free | Health Lab',
+  title: 'CPAP + WHOOP & Oura Dashboard — Free | Lab of One',
   description:
     'See your ResMed CPAP AHI, leak and usage next to WHOOP recovery and Oura readiness on one timeline. Free. Upload an SD card or OSCAR export.',
   h1: 'See your CPAP therapy and your WHOOP/Oura recovery on one timeline',
   subH1:
-    "Health Lab is a free web app and installable PWA that lines up last night's AHI, mask leak and usage with this morning's HRV, readiness and sleep, so you can see whether a good therapy night actually shows up in your recovery.",
+    "Lab of One is a free web app and installable PWA that lines up last night's AHI, mask leak and usage with this morning's HRV, readiness and sleep, so you can see whether a good therapy night actually shows up in your recovery.",
   sections: [
     {
       heading: 'Why CPAP users with a wearable need one view',
-      body: 'Your CPAP machine logs therapy per night (AHI, hours used, p95 mask leak, median pressure). Your WHOOP strap or Oura ring scores the morning you wake up (recovery, readiness, HRV, resting HR, sleep). Neither app shows the other. Health Lab aligns each therapy night to the following wake-up morning so patterns are immediately visible.',
+      body: 'Your CPAP machine logs therapy per night (AHI, hours used, p95 mask leak, median pressure). Your WHOOP strap or Oura ring scores the morning you wake up (recovery, readiness, HRV, resting HR, sleep). Neither app shows the other. Lab of One aligns each therapy night to the following wake-up morning so patterns are immediately visible.',
     },
     {
       heading: 'What you get free',
@@ -38,12 +38,12 @@ export const config: SeoPageConfig = {
       bullets: [
         '1) Sign in with Google or email. 2) Upload your ResMed STR.edf or OSCAR Summary CSV. 3) Connect WHOOP and/or Oura. 4) Check your Morning Brief.',
         'Every database table enforces Supabase row-level security (RLS), and stored OAuth/sync credentials are encrypted with AES-256-GCM. File upload avoids sharing any myAir password.',
-        'Export your full history as CSV or JSON anytime, or permanently delete your account and Health Lab data in one step.',
+        'Export your full history as CSV or JSON anytime, or permanently delete your account and Lab of One data in one step.',
       ],
     },
   ],
   comparison: {
-    headers: ['Feature', 'Health Lab (Free)', 'SleepHQ (Free / Pro $149/yr)', 'OSCAR (Free desktop)', 'WHOOP / Oura apps'],
+    headers: ['Feature', 'Lab of One (Free)', 'SleepHQ (Free / Pro $149/yr)', 'OSCAR (Free desktop)', 'WHOOP / Oura apps'],
     rows: [
       ['ResMed nightly summary (AHI, leak, usage, pressure)', 'Yes (upload)', 'Yes', 'Yes', 'No'],
       ['Breath-by-breath waveforms', 'No', 'Yes', 'Yes', 'No'],
@@ -58,7 +58,7 @@ export const config: SeoPageConfig = {
   },
   faqs: [
     {
-      question: 'Does Health Lab work with ResMed AirSense 10 and AirSense 11?',
+      question: 'Does Lab of One work with ResMed AirSense 10 and AirSense 11?',
       answer:
         'Yes. Upload the STR.edf file directly from your ResMed SD card, or export a Summary CSV from OSCAR. myAir CSV/JSON exports are also supported.',
     },
@@ -68,14 +68,14 @@ export const config: SeoPageConfig = {
         'No. You can connect WHOOP alone, Oura alone, both together, or start with CPAP uploads and daily check-ins only.',
     },
     {
-      question: 'Does Health Lab replace OSCAR or SleepHQ for breath-by-breath waveforms?',
+      question: 'Does Lab of One replace OSCAR or SleepHQ for breath-by-breath waveforms?',
       answer:
-        'No. Health Lab focuses on nightly therapy summaries aligned with morning wearable recovery. Keep using OSCAR or SleepHQ whenever you want flow-rate waveforms or event flags.',
+        'No. Lab of One focuses on nightly therapy summaries aligned with morning wearable recovery. Keep using OSCAR or SleepHQ whenever you want flow-rate waveforms or event flags.',
     },
     {
       question: 'Does it work on Android and iPhone?',
       answer:
-        'Yes. Health Lab runs in any mobile or desktop browser and can be installed to your home screen as a PWA.',
+        'Yes. Lab of One runs in any mobile or desktop browser and can be installed to your home screen as a PWA.',
     },
   ],
 };

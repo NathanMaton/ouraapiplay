@@ -25,13 +25,16 @@ export async function requireUser(req: NextRequest): Promise<{ user: User; token
 }
 
 export function getAppBaseUrl(req?: NextRequest): string {
-  if (process.env.NEXT_PUBLIC_APP_URL) {
-    return process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '');
-  }
   if (req) {
     const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
-    const proto = req.headers.get('x-forwarded-proto') || 'https';
-    if (host) return `${proto}://${host}`;
+    const proto = req.headers.get('x-forwarded-proto') || (host?.startsWith('localhost') ? 'http' : 'https');
+    if (host) return `${proto}://${host}`.replace(/\/$/, '');
+    if (req.nextUrl?.origin && req.nextUrl.origin !== 'null') {
+      return req.nextUrl.origin.replace(/\/$/, '');
+    }
+  }
+  if (process.env.NEXT_PUBLIC_APP_URL) {
+    return process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '');
   }
   if (process.env.VERCEL_URL) {
     return `https://${process.env.VERCEL_URL}`;

@@ -66,7 +66,7 @@ export default function HomePage() {
   if (!authReady) {
     return (
       <div role="status" className="min-h-screen flex items-center justify-center bg-[#0a0d12] text-slate-400 text-sm">
-        Loading Health Lab...
+        Loading Lab of One...
       </div>
     );
   }
@@ -199,12 +199,12 @@ function Dashboard({ session }: { session: Session }) {
               <Activity className="w-4 h-4" />
             </div>
             <div className="min-w-0 lg:max-w-56">
-              <div className="text-sm font-bold tracking-tight text-white">Health Lab</div>
+              <div className="text-sm font-bold tracking-tight text-white">Lab of One</div>
               <div className="truncate text-[11px] text-slate-500" title={session.user.email}>{session.user.email}</div>
             </div>
           </div>
 
-          <nav aria-label="Health Lab" className="order-last grid w-full grid-cols-4 gap-1 bg-[#11161f] p-1 rounded-xl border border-[#242e40] lg:order-none lg:flex lg:w-auto">
+          <nav aria-label="Lab of One" className="order-last grid w-full grid-cols-4 gap-1 bg-[#11161f] p-1 rounded-xl border border-[#242e40] lg:order-none lg:flex lg:w-auto">
             <NavBtn
               active={tab === 'overview'}
               onClick={() => goToTab('overview')}
@@ -269,7 +269,7 @@ function Dashboard({ session }: { session: Session }) {
 
         {loadError && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-2 text-sm text-rose-200">
-            <span role="alert">Couldn’t load your Health Lab data. Check your connection and try again.</span>
+            <span role="alert">Couldn’t load your Lab of One data. Check your connection and try again.</span>
             <button type="button" onClick={loadDashboard} className="min-h-11 rounded-lg bg-rose-500/20 px-3 font-medium">
               Try again
             </button>
@@ -278,7 +278,7 @@ function Dashboard({ session }: { session: Session }) {
 
         {!data && !loadError && (
           <div role="status" className="rounded-xl border border-[#242e40] bg-[#11161f] px-4 py-6 text-sm text-slate-300">
-            Loading your Health Lab data...
+            Loading your Lab of One data...
           </div>
         )}
 
@@ -509,7 +509,7 @@ function Dashboard({ session }: { session: Session }) {
               const blob = await res.blob();
               const disposition = res.headers.get('Content-Disposition') || '';
               const match = disposition.match(/filename="([^"]+)"/);
-              const filename = match?.[1] || `health-lab-export.${format}`;
+              const filename = match?.[1] || `lab-of-one-export.${format}`;
               const url = URL.createObjectURL(blob);
               const a = document.createElement('a');
               a.href = url;

@@ -2,6 +2,14 @@ import crypto from 'crypto';
 
 const STRIPE_API_BASE = 'https://api.stripe.com/v1';
 
+export type BillingInterval = 'month' | 'year';
+
+export const PRO_PRICING = {
+  monthlyUsd: 9,
+  annualUsd: 79,
+  trialDays: 14,
+} as const;
+
 export class StripeTestModeError extends Error {
   status: number;
   constructor(message: string, status = 503) {
@@ -18,24 +26,37 @@ export function assertStripeTestModeKey(key: string | undefined | null): string 
   const trimmed = (key || '').trim();
   if (!trimmed) {
     throw new StripeTestModeError(
-      'Stripe test mode is not configured yet (missing STRIPE_SECRET_KEY). Live pricing awaits approval.',
+      'Stripe test mode is not configured yet (missing STRIPE_SECRET_KEY). Checkout stays disabled until the Stripe key is added.',
       503
     );
   }
   if (!trimmed.startsWith('sk_test_')) {
     throw new StripeTestModeError(
-      'Live Stripe keys are blocked until live pricing is approved. Configure a sk_test_ key for test mode.',
+      'Live Stripe keys are blocked while checkout is in test-only mode. Configure a sk_test_ key for test mode.',
       403
     );
   }
   return trimmed;
 }
 
+export function resolveStripeProPriceId(interval: BillingInterval = 'month'): string {
+  if (interval === 'year') {
+    return (process.env.STRIPE_PRO_ANNUAL_PRICE_ID || '').trim();
+  }
+  return (process.env.STRIPE_PRO_MONTHLY_PRICE_ID || process.env.STRIPE_PRO_PRICE_ID || '').trim();
+}
+
+export function getConfiguredStripeIntervals(): { monthly: boolean; annual: boolean } {
+  const hasTestKey = isTestModeStripeKey(process.env.STRIPE_SECRET_KEY);
+  return {
+    monthly: hasTestKey && Boolean(resolveStripeProPriceId('month')),
+    annual: hasTestKey && Boolean(resolveStripeProPriceId('year')),
+  };
+}
+
 export function isStripeTestModeConfigured(): boolean {
-  return (
-    isTestModeStripeKey(process.env.STRIPE_SECRET_KEY) &&
-    Boolean((process.env.STRIPE_PRO_PRICE_ID || '').trim())
-  );
+  const intervals = getConfiguredStripeIntervals();
+  return intervals.monthly || intervals.annual;
 }
 
 export function mapStripeSubscriptionToPlan(status: string | null | undefined): 'free' | 'pro' {
@@ -102,15 +123,15 @@ async function stripePost<T>(
   return json;
 }
 
-export async function createStripeTestCheckoutSession(args: {
-  secretKey: string;
+export function buildStripeCheckoutParams(args: {
   priceId: string;
   userId: string;
   email?: string | null;
   customerId?: string | null;
   successUrl: string;
   cancelUrl: string;
-}): Promise<{ id: string; url: string }> {
+  trialPeriodDays?: number;
+}): Record<string, string> {
   const params: Record<string, string> = {
     mode: 'subscription',
     'line_items[0][price]': args.priceId,
@@ -122,12 +143,30 @@ export async function createStripeTestCheckoutSession(args: {
     cancel_url: args.cancelUrl,
     allow_promotion_codes: 'true',
   };
+  if (args.trialPeriodDays && args.trialPeriodDays > 0) {
+    const days = String(Math.floor(args.trialPeriodDays));
+    params['subscription_data[trial_period_days]'] = days;
+    params['metadata[trial_period_days]'] = days;
+  }
   if (args.customerId) {
     params.customer = args.customerId;
   } else if (args.email) {
     params.customer_email = args.email;
   }
+  return params;
+}
 
+export async function createStripeTestCheckoutSession(args: {
+  secretKey: string;
+  priceId: string;
+  userId: string;
+  email?: string | null;
+  customerId?: string | null;
+  successUrl: string;
+  cancelUrl: string;
+  trialPeriodDays?: number;
+}): Promise<{ id: string; url: string }> {
+  const params = buildStripeCheckoutParams(args);
   return stripePost<{ id: string; url: string }>(args.secretKey, '/checkout/sessions', params);
 }
 

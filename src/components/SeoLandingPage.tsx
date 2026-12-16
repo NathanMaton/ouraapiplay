@@ -37,7 +37,7 @@ const ALL_GUIDES = [
   { href: '/gyroscope-alternative', label: 'Gyroscope Alternative' },
 ];
 
-export const SITE_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://ouraapiplay.vercel.app').replace(
+export const SITE_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://labofone.app').replace(
   /\/$/,
   ''
 );
@@ -46,7 +46,7 @@ export function buildStructuredData(config: SeoPageConfig) {
   const softwareApp = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
-    name: 'Health Lab',
+    name: 'Lab of One',
     applicationCategory: 'HealthApplication',
     operatingSystem: 'Web',
     url: `${SITE_URL}${config.slug}`,
@@ -93,7 +93,7 @@ export default function SeoLandingPage({ config }: { config: SeoPageConfig }) {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2 text-white font-semibold text-sm">
             <Activity className="w-4 h-4 text-emerald-400" />
-            Health Lab
+            Lab of One
           </Link>
           <div className="flex items-center gap-3 text-xs">
             <Link href="/cpap-whoop-oura-dashboard" className="hidden sm:inline text-slate-400 hover:text-slate-200">
@@ -224,7 +224,7 @@ export default function SeoLandingPage({ config }: { config: SeoPageConfig }) {
             href="/"
             className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-sm hover:bg-emerald-400"
           >
-            Open Health Lab
+            Open Lab of One
             <ArrowRight className="w-4 h-4" />
           </Link>
         </section>
@@ -233,13 +233,13 @@ export default function SeoLandingPage({ config }: { config: SeoPageConfig }) {
           <div className="flex items-start gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <p>
-              Not medical advice: Health Lab visualizes your personal metrics and observational experiments.
+              Not medical advice: Lab of One visualizes your personal metrics and observational experiments.
               Talk to your sleep clinician before changing CPAP pressure or therapy settings.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <Link href="/" className="text-slate-300 hover:text-white">
-              Health Lab Home
+              Lab of One Home
             </Link>
             {otherGuides.map((guide) => (
               <Link key={guide.href} href={guide.href} className="text-slate-400 hover:text-white">

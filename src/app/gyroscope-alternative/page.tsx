@@ -4,12 +4,12 @@ import SeoLandingPage, { SITE_URL, type SeoPageConfig } from '@/components/SeoLa
 export const config: SeoPageConfig = {
   slug: '/gyroscope-alternative',
   badge: 'Gyroscope Comparison',
-  title: 'Gyroscope Alternative — Free CPAP + WHOOP/Oura Dashboard | Health Lab',
+  title: 'Gyroscope Alternative — Free CPAP + WHOOP/Oura Dashboard | Lab of One',
   description:
-    'Want Gyroscope-style insight without ~$365/yr or an iPhone? Health Lab is a free web dashboard for CPAP, WHOOP and Oura data, with an optional AI Coach.',
+    'Want Gyroscope-style insight without ~$365/yr or an iPhone? Lab of One is a free web dashboard for CPAP, WHOOP and Oura data, with an optional AI Coach.',
   h1: 'A free, web-based Gyroscope alternative for CPAP and wearable data',
   subH1:
-    "Gyroscope is one of the most polished all-in-one trackers, but it is iOS/Mac-first and its One plan costs roughly $1 a day. Health Lab runs in any browser (Android, iOS, or desktop), is free for the core dashboard, and covers what Gyroscope doesn't: CPAP therapy.",
+    "Gyroscope is one of the most polished all-in-one trackers, but it is iOS/Mac-first and its One plan costs roughly $1 a day. Lab of One runs in any browser (Android, iOS, or desktop), is free for the core dashboard, and covers what Gyroscope doesn't: CPAP therapy.",
   sections: [
     {
       heading: 'Where Gyroscope is stronger',
@@ -20,7 +20,7 @@ export const config: SeoPageConfig = {
       ],
     },
     {
-      heading: 'Where Health Lab fits better',
+      heading: 'Where Lab of One fits better',
       bullets: [
         'Built-in ResMed CPAP support (SD card STR.edf, OSCAR Summary CSV, myAir CSV/JSON) aligned to morning recovery',
         'Browser-based web app + installable PWA so Android, Windows, Linux, and iPhone users all get the full experience',
@@ -30,9 +30,9 @@ export const config: SeoPageConfig = {
     },
   ],
   comparison: {
-    headers: ['Feature', 'Health Lab', 'Gyroscope'],
+    headers: ['Feature', 'Lab of One', 'Gyroscope'],
     rows: [
-      ['Price', 'Free core; Pro tier for Coach, deep stats & reports', 'Free (30-day history); One ≈ $365/yr; Max $129–249/mo'],
+      ['Price', 'Free core; Pro $9/mo or $79/yr (14-day free trial)', 'Free (30-day history); One ≈ $365/yr; Max $129–249/mo'],
       ['Platforms', 'Web + PWA (Android, iOS, desktop)', 'iOS + Apple Silicon Mac'],
       ['CPAP therapy (ResMed / OSCAR)', 'Yes', 'No'],
       ['WHOOP / Oura', 'Yes (direct + daily sync)', 'Yes (+ Apple Watch, Garmin, CGM, scales)'],
@@ -45,14 +45,14 @@ export const config: SeoPageConfig = {
   },
   faqs: [
     {
-      question: 'Does Health Lab work on Android without an iPhone or Mac?',
+      question: 'Does Lab of One work on Android without an iPhone or Mac?',
       answer:
-        'Yes. Health Lab is a web application and installable PWA, so it runs identically on Android, iOS, Windows, macOS, and Linux.',
+        'Yes. Lab of One is a web application and installable PWA, so it runs identically on Android, iOS, Windows, macOS, and Linux.',
     },
     {
-      question: 'Does Health Lab include food photo logging like Gyroscope?',
+      question: 'Does Lab of One include food photo logging like Gyroscope?',
       answer:
-        'No. Health Lab is focused on CPAP therapy, WHOOP/Oura recovery & sleep, daily subjective check-ins, and structured N-of-1 experiments.',
+        'No. Lab of One is focused on CPAP therapy, WHOOP/Oura recovery & sleep, daily subjective check-ins, and structured N-of-1 experiments.',
     },
     {
       question: 'What is included in the free tier?',

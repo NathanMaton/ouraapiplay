@@ -31,6 +31,7 @@ test('all 4 SEO landing pages have valid SoftwareApplication + FAQPage JSON-LD w
 
     const { softwareApp, faqPage } = buildStructuredData(cfg);
     assert.equal(softwareApp['@type'], 'SoftwareApplication');
+    assert.equal(softwareApp.name, 'Lab of One');
     assert.equal(softwareApp.applicationCategory, 'HealthApplication');
     assert.equal('aggregateRating' in softwareApp, false);
     assert.equal(faqPage['@type'], 'FAQPage');

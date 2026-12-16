@@ -227,7 +227,7 @@ export function ExperimentsTab({
           <FlaskConical className="w-8 h-8 text-slate-500 mx-auto" />
           <div className="text-sm font-medium text-slate-300">No experiments yet</div>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            Create your first N=1 experiment (e.g. caffeine cutoff, morning sunlight, magnesium before bed, standing desk blocks) and Health Lab will track its impact automatically.
+            Create your first N=1 experiment (e.g. caffeine cutoff, morning sunlight, magnesium before bed, standing desk blocks) and Lab of One will track its impact automatically.
           </p>
         </div>
       ) : (

@@ -114,7 +114,7 @@ test('buildDailySummaryCsv and buildObservationsCsv serialize rows cleanly', () 
 test('PWA manifest exposes standalone display and icons', () => {
   const m = manifest();
   assert.equal(m.display, 'standalone');
-  assert.equal(m.short_name, 'Health Lab');
+  assert.equal(m.short_name, 'Lab of One');
   assert.ok(Array.isArray(m.icons) && m.icons.length >= 3);
   assert.ok(m.icons.some((i) => i.src === '/icon-192.png'));
   assert.ok(m.icons.some((i) => i.src === '/icon-512.png'));
