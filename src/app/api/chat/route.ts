@@ -3,8 +3,10 @@ import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
 import { fetchExperimentRecords } from '@/lib/experiment-records';
 import { buildAiContextSummary, buildDailySummaries, getCoachCalendar } from '@/lib/analytics';
+import { identifyExperimentResultsQuestion, renderExperimentResults } from '@/lib/coach-experiment-reply';
 import { buildLocalFallbackReply } from '@/lib/coach-fallback';
 import { COACH_TOOL_DEFINITIONS, executeCoachTool } from '@/lib/coach-tools';
+import { computeDeepExperimentStats } from '@/lib/n-of-1-stats';
 import { readHealthTracker } from '@/lib/health-tracker';
 import { summarizeTrackerForCoach } from '@/lib/health-tracker-summary';
 import type {
@@ -125,7 +127,7 @@ export async function POST(req: NextRequest) {
 
     const systemPrompt = `You are the user's Health & Experiment Coach. Use only the health context below for claims about their records.
 Rules:
-- Use the stated local dates for relative dates. For experiment comparisons, use the supplied dashboard figures and quote the pre-computed deltas verbatim, including sign and unit (pp means percentage points). Never recalculate a delta from rounded averages, daily rows, or prior replies.
+- Use the stated local dates for relative dates. For questions about recorded experiment results, call analyze_experiment so the app can display the dashboard figures. Answer questions about setup or protocol details from the supplied context without calling analyze_experiment. Do not restate the dashboard figures, calculate them from daily rows, or interpret experiment outcomes in prose. Ask which experiment if you cannot identify it.
 - Use the supplied last-seven-recorded-days averages for the listed metrics; do not calculate your own or substitute the full-period averages. If fewer than seven dates are available, say how many were used. For highs, lows, or averages over the full listed dates, use the supplied ranges; for other periods or metrics, work from the daily rows and name the dates used.
 - When listing daily readings, tag a day as highest or lowest only if it is the high or low date for that period in the supplied ranges or a get_metric_range result; earlier replies in this conversation may have mislabeled days.
 - Daily metrics cannot verify an intraday event. A dated note is a report, not an intraday measurement. Say when a timing, value, or metric is unavailable.
@@ -143,11 +145,18 @@ ${summarizeTrackerForCoach(healthTracker, 14)}`;
     const gatewayToken = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || '';
     const model = process.env.AI_MODEL || 'openai/gpt-4o-mini';
 
-    let reply = '';
+    const experimentQuestion = identifyExperimentResultsQuestion(message, experiments);
+    const selectedExperiment = experimentQuestion.experiment;
+    let reply = selectedExperiment
+      ? renderExperimentResults(selectedExperiment, computeDeepExperimentStats(
+        selectedExperiment, dailySummaries, logs, { lagDays: experimentQuestion.lagDays }
+      ), observations, logs)
+      : '';
+    let usedDashboardFigures = Boolean(reply);
     let usedFallback = false;
     const toolsUsed: string[] = [];
 
-    if (gatewayToken) {
+    if (!reply && gatewayToken) {
       try {
         type GatewayMessage =
           | { role: 'system' | 'user' | 'assistant'; content: string | null; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> }
@@ -216,6 +225,14 @@ ${summarizeTrackerForCoach(healthTracker, 14)}`;
               if (!toolsUsed.includes(call.function.name)) {
                 toolsUsed.push(call.function.name);
               }
+              if (call.function.name === 'analyze_experiment' && result.stats) {
+                const experiment = experiments.find((exp) => exp.id === result.stats?.experimentId);
+                if (experiment) {
+                  reply = renderExperimentResults(experiment, result.stats, observations, logs);
+                  usedDashboardFigures = true;
+                  break;
+                }
+              }
               conversation.push({
                 role: 'tool',
                 tool_call_id: call.id,
@@ -223,6 +240,7 @@ ${summarizeTrackerForCoach(healthTracker, 14)}`;
                 content: JSON.stringify(result),
               });
             }
+            if (usedDashboardFigures) break;
             continue;
           }
 
@@ -237,7 +255,11 @@ ${summarizeTrackerForCoach(healthTracker, 14)}`;
       }
     }
 
-    if (!reply) {
+    if (experimentQuestion.isResultsQuestion && !usedDashboardFigures) {
+      reply = experiments.length
+        ? 'Which experiment would you like to compare? Tell me its name and I’ll show the dashboard figures.'
+        : 'There aren’t any recorded experiments to compare yet.';
+    } else if (!reply) {
       usedFallback = true;
       reply = buildLocalFallbackReply(dailySummaries, experiments, logs, observations, sources);
       if (healthTracker?.length) reply += `\n\n${summarizeTrackerForCoach(healthTracker, 3)}`;
@@ -253,7 +275,7 @@ ${summarizeTrackerForCoach(healthTracker, 14)}`;
           ...stats,
           usedFallback,
           toolsUsed,
-          model: usedFallback ? 'local-analyzer' : model,
+          model: usedDashboardFigures ? 'dashboard-figures' : usedFallback ? 'local-analyzer' : model,
         },
       })
       .select('*')

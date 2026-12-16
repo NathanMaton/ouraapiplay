@@ -6,6 +6,7 @@ import { buildAiContextSummary, buildDailySummaries, computeExperimentImpact, ge
 import { ouraTokenErrorMessage } from '../src/lib/oura';
 import { isCalendarDate, localDate } from '../src/lib/dates';
 import { buildLocalFallbackReply } from '../src/lib/coach-fallback';
+import { identifyExperimentResultsQuestion, renderExperimentResults } from '../src/lib/coach-experiment-reply';
 import { parseWhoopCsvExport } from '../src/lib/whoop';
 import { parseCoachMarkdown } from '../src/lib/coach-markdown';
 import { withSignupErrors } from '../src/lib/signup-fetch';
@@ -101,13 +102,13 @@ test('buildDailySummaries and computeExperimentImpact calculate baseline vs duri
   assert.match(text, /1 demo\/sample and 1 non-demo/);
   assert.match(text, /0 connected, including 0 live wearable sources/);
   assert.match(text, /no intraday metric timestamps/);
-  assert.match(text, /2 log entries total\. Dashboard same-day comparison: 1 pre-start baseline days, 1 adhered days, 0 missed days/);
-  assert.match(text, /Whoop Recovery: baseline=60%, during=80%, delta vs pre-start=\+20 pp/);
+  assert.match(text, /2 log entries total/);
+  assert.doesNotMatch(text, /delta vs pre-start/);
   assert.match(text, /AVERAGES FOR THE LAST 2 RECORDED DAYS \(2026-12-01 to 2026-12-05; fewer than 7 available; missing values excluded\):/);
   assert.match(text, /- Oura readiness: no data/);
 });
 
-test('coach context and fallback use the last seven recorded dates and the dashboard pre-start delta', () => {
+test('coach context uses seven recorded dates and experiment replies match the dashboard', () => {
   const recoveries = [58, 52, 64, 49, 61, 67, 63, 10, 74, 79, 82, 71, 84, 81, 86];
   const energies = [6, 5, 7, 5, 6, 7, 6, 1, 8, 8, 9, 7, 9, 8, 9];
   const logs: ExperimentLog[] = recoveries.map((_, i) => ({
@@ -137,13 +138,54 @@ test('coach context and fallback use the last seven recorded dates and the dashb
     '- Oura readiness: 83/100',
     '- HRV: 70.5ms',
   ].join('\n')));
-  const dashboardMetric = computeExperimentImpact(experiment, daily, logs).deepStats?.sameDay.metrics[0];
-  assert.equal(dashboardMetric?.deltaVsPreStart, 20.4);
-  assert.match(text, /7 pre-start baseline days, 7 adhered days, 1 missed days/);
-  assert.match(text, /Whoop Recovery: baseline=59\.1%, during=79\.6%, delta vs pre-start=\+20\.4 pp/);
+  const sameDay = computeExperimentImpact(experiment, daily, logs).deepStats?.sameDay;
+  assert.ok(sameDay);
+  assert.equal(sameDay.metrics[0].deltaVsPreStart, 20.4);
+  const reply = renderExperimentResults(experiment, sameDay, [], logs);
+  assert.doesNotMatch(reply, /demo data/);
+  const demoLog = { ...logs[0], tags: ['sample'] };
+  assert.match(renderExperimentResults(experiment, sameDay, [], [demoLog]), /based on demo data/);
+  assert.match(renderExperimentResults(experiment, sameDay, [], [demoLog, logs[1]]), /both demo and non-demo data/);
+  assert.match(reply, /Pre-start baseline: 7d · Adhered: 7d · Missed: 1d/);
+  assert.match(reply, /shows associations, not cause and effect/);
+  assert.match(reply, /cannot isolate the changes/);
+  const table = parseCoachMarkdown(reply).find((block) => block.kind === 'table');
+  assert.deepEqual(table?.rows, [['Whoop Recovery', '59.1%', '79.6%', '+20.4 pp']]);
   const fallback = buildLocalFallbackReply(daily, [experiment], logs, [], []);
   assert.match(fallback, /last 7 recorded days:\s+Energy: \*\*8\.3\/10\*\*/);
   assert.match(fallback, /Whoop Recovery: 79\.6% \(\+20\.4 pp vs pre-start\)/);
+
+  assert.equal(identifyExperimentResultsQuestion(
+    'Is my caffeine cutoff + morning sunlight experiment working?', [experiment]
+  ).experiment, experiment);
+  assert.equal(identifyExperimentResultsQuestion(
+    'How much did my Whoop recovery change during the caffeine experiment compared with baseline?', [experiment]
+  ).experiment, experiment);
+  assert.equal(identifyExperimentResultsQuestion(
+    'How is my active experiment affecting HRV?', [experiment]
+  ).experiment, experiment);
+  const completed: Experiment = { ...experiment, id: 'completed', title: 'Recovery trial', status: 'completed' };
+  assert.equal(identifyExperimentResultsQuestion(
+    'How is my active experiment affecting HRV and Whoop recovery?', [completed, experiment]
+  ).experiment, experiment);
+  assert.equal(identifyExperimentResultsQuestion(
+    'What were the results of my current experiment for recovery?', [completed, experiment]
+  ).experiment, experiment);
+  assert.equal(identifyExperimentResultsQuestion(
+    'Compare my next-day recovery with the baseline for my caffeine experiment', [experiment]
+  ).lagDays, 1);
+  assert.equal(identifyExperimentResultsQuestion(
+    'What is my average energy over the last 7 days?', [experiment]
+  ).isResultsQuestion, false);
+  assert.equal(identifyExperimentResultsQuestion(
+    'Suggest a new experiment to improve my afternoon energy', [experiment]
+  ).isResultsQuestion, false);
+  assert.equal(identifyExperimentResultsQuestion(
+    'How did I set up my active experiment?', [experiment]
+  ).isResultsQuestion, false);
+  assert.equal(identifyExperimentResultsQuestion(
+    'How is my current trial set up?', [experiment]
+  ).isResultsQuestion, false);
 });
 
 test('coach calendar defaults to UTC for invalid time zones and crosses month boundaries', () => {

@@ -53,7 +53,7 @@ export const COACH_TOOL_DEFINITIONS: CoachToolDefinition[] = [
     function: {
       name: 'analyze_experiment',
       description:
-        'Run deep N-of-1 statistics on one of the user experiments, separating pre-start baseline from missed days and computing Hedges g effect size, 95% confidence interval, and optional 1-day lag.',
+        'Show the user the authoritative dashboard figures for a recorded experiment, with either same-day or next-day outcomes. Call this instead of summarizing recorded experiment results in prose.',
       parameters: {
         type: 'object',
         properties: {
@@ -100,7 +100,7 @@ export function executeCoachTool(
     experiments: Experiment[];
     logs: ExperimentLog[];
   }
-): Record<string, unknown> {
+) {
   const args = (rawArgs && typeof rawArgs === 'object' ? rawArgs : {}) as Record<string, unknown>;
 
   if (name === 'get_metric_range') {

@@ -1,4 +1,4 @@
-import { computeDeepExperimentStats, formatExperimentDelta } from './n-of-1-stats';
+import { computeDeepExperimentStats } from './n-of-1-stats';
 import type {
   DailySummary,
   Experiment,
@@ -417,24 +417,11 @@ export function buildAiContextSummary(
     lines.push('- No experiments created yet.');
   } else {
     for (const exp of experiments) {
-      const impact = computeDeepExperimentStats(exp, dailySummaries, logs, { lagDays: 0 });
       const loggedDays = logs.filter((log) => log.experiment_id === exp.id).length;
-      const duringLabel = impact.adherenceMode === 'logged' ? 'adhered' : 'in-window (unlogged)';
-      const metricSummary = impact.metrics
-        .map((m) => {
-          const baseline = m.preStartAvg === null ? 'no data' : `${m.preStartAvg}${m.unit}`;
-          const during = m.adheredAvg === null ? 'no data' : `${m.adheredAvg}${m.unit}`;
-          const deltaStr =
-            m.deltaVsPreStart === null
-              ? 'no data'
-              : formatExperimentDelta(m.deltaVsPreStart, m.unit);
-          return `${m.label}: baseline=${baseline}, during=${during}, delta vs pre-start=${deltaStr}`;
-        })
-        .join(', ');
       lines.push(
         `- [${exp.status.toUpperCase()}] "${exp.title}" (started ${exp.started_at}${
           exp.ended_at ? `, ended ${exp.ended_at}` : ''
-        }): Hypothesis: ${exp.hypothesis || 'n/a'}. Protocol: ${exp.protocol || 'n/a'}. ${loggedDays} log entries total. Dashboard same-day comparison: ${impact.preStartDays} pre-start baseline days, ${impact.adheredDays} ${duringLabel} days, ${impact.missedDays} missed days. ${metricSummary}`
+        }): Hypothesis: ${exp.hypothesis || 'n/a'}. Protocol: ${exp.protocol || 'n/a'}. ${loggedDays} log entries total.`
       );
     }
   }
