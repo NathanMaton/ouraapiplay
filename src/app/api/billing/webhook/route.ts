@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSupabase } from '@/lib/supabase';
 import {
+  cancelStripeSubscription,
   isLiveModeStripeKey,
   isValidStripeSecretKey,
   mapStripeSubscriptionToPlan,
@@ -75,6 +76,28 @@ export async function POST(req: NextRequest) {
         const sameSubscription = Boolean(
           existing && subscriptionId && existing.stripe_subscription_id === subscriptionId
         );
+        const hasDifferentActiveSameModeSub = Boolean(
+          existing &&
+            Boolean(existing.test_mode) === isTestEvent &&
+            existing.stripe_subscription_id &&
+            subscriptionId &&
+            existing.stripe_subscription_id !== subscriptionId &&
+            ['active', 'trialing'].includes(existing.status || '')
+        );
+        if (hasDifferentActiveSameModeSub && subscriptionId) {
+          if (isValidStripeSecretKey(secretKey)) {
+            await cancelStripeSubscription({
+              secretKey,
+              subscriptionId,
+            });
+          }
+          return NextResponse.json({
+            received: true,
+            deduplicated: true,
+            livemode: Boolean(event.livemode),
+            testMode: isTestEvent,
+          });
+        }
         const alreadyCanceled =
           sameSubscription &&
           ['canceled', 'incomplete_expired', 'unpaid'].includes(existing?.status || '');

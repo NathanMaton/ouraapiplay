@@ -38,11 +38,20 @@ export async function POST(req: NextRequest) {
     const admin = getAdminSupabase();
     const { data: existing } = await admin
       .from('hl_subscriptions')
-      .select('stripe_customer_id, stripe_subscription_id, test_mode')
+      .select('stripe_customer_id, stripe_subscription_id, status, test_mode')
       .eq('user_id', user.id)
       .maybeSingle();
 
     const sameModeSub = existing && Boolean(existing.test_mode) === testMode ? existing : null;
+    if (
+      sameModeSub &&
+      ['active', 'trialing', 'past_due', 'unpaid', 'paused'].includes(sameModeSub.status || '')
+    ) {
+      return NextResponse.json(
+        { error: 'You already have an active Pro subscription. Use Manage billing instead.' },
+        { status: 409 }
+      );
+    }
     const origin = getAppBaseUrl(req);
     const isFirstTrial = !sameModeSub?.stripe_subscription_id;
     const session = await createStripeCheckoutSession({
