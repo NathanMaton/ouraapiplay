@@ -19,6 +19,16 @@ export async function POST(req: NextRequest) {
     const interval: BillingInterval = body.interval === 'year' ? 'year' : 'month';
 
     const secretKey = assertStripeSecretKey(process.env.STRIPE_SECRET_KEY);
+    if (!(process.env.STRIPE_WEBHOOK_SECRET || '').trim()) {
+      return NextResponse.json(
+        {
+          error: 'Stripe webhooks are not configured yet (missing STRIPE_WEBHOOK_SECRET).',
+          testMode,
+          configured: false,
+        },
+        { status: 503 }
+      );
+    }
     const priceId = resolveStripeProPriceId(interval);
     if (!priceId) {
       const envName =
@@ -36,11 +46,22 @@ export async function POST(req: NextRequest) {
     }
 
     const admin = getAdminSupabase();
-    const { data: existing } = await admin
+    const { data: existing, error: existingError } = await admin
       .from('hl_subscriptions')
       .select('stripe_customer_id, stripe_subscription_id, status, test_mode')
       .eq('user_id', user.id)
       .maybeSingle();
+
+    if (existingError) {
+      return NextResponse.json(
+        {
+          error: 'Subscription storage is not ready yet. Please retry once billing tables are available.',
+          testMode,
+          configured: false,
+        },
+        { status: 503 }
+      );
+    }
 
     const sameModeSub = existing && Boolean(existing.test_mode) === testMode ? existing : null;
     if (
