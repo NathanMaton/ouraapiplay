@@ -19,6 +19,12 @@ export async function POST(req: NextRequest) {
     const interval: BillingInterval = body.interval === 'year' ? 'year' : 'month';
 
     const secretKey = assertStripeSecretKey(process.env.STRIPE_SECRET_KEY);
+    if (!(process.env.STRIPE_WEBHOOK_SECRET || '').trim()) {
+      return NextResponse.json(
+        { error: 'Stripe is not configured yet (missing STRIPE_WEBHOOK_SECRET).', configured: false },
+        { status: 503 }
+      );
+    }
     const priceId = resolveStripeProPriceId(interval);
     if (!priceId) {
       const envName =

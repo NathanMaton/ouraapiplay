@@ -64,7 +64,9 @@ export function resolveStripeProPriceId(interval: BillingInterval = 'month'): st
 }
 
 export function getConfiguredStripeIntervals(): { monthly: boolean; annual: boolean } {
-  const hasKey = isValidStripeSecretKey(process.env.STRIPE_SECRET_KEY);
+  const hasKey =
+    isValidStripeSecretKey(process.env.STRIPE_SECRET_KEY) &&
+    Boolean((process.env.STRIPE_WEBHOOK_SECRET || '').trim());
   return {
     monthly: hasKey && Boolean(resolveStripeProPriceId('month')),
     annual: hasKey && Boolean(resolveStripeProPriceId('year')),

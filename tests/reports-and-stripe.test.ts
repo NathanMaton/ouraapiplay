@@ -7,6 +7,7 @@ import {
   buildStripeCheckoutParams,
   isLiveModeStripeKey,
   isTestModeStripeKey,
+  getConfiguredStripeIntervals,
   mapStripeSubscriptionToPlan,
   matchesStripeKeyMode,
   PRO_PRICING,
@@ -208,10 +209,22 @@ test('Stripe helpers accept test and live keys and verify HMAC webhook signature
   assert.equal(returningParams.customer, 'cus_test_1');
 });
 
-test('Stripe billing rows follow the configured key mode', () => {
+test('Stripe billing rows and config follow the configured key mode', () => {
   assert.equal(matchesStripeKeyMode({ test_mode: true }, 'sk_test_abc'), true);
   assert.equal(matchesStripeKeyMode({ test_mode: true }, 'sk_live_abc'), false);
   assert.equal(matchesStripeKeyMode({ test_mode: false }, 'rk_live_abc'), true);
   assert.equal(matchesStripeKeyMode(null, 'sk_live_abc'), false);
 
+  const saved = { ...process.env };
+  try {
+    process.env.STRIPE_SECRET_KEY = 'sk_live_abc';
+    process.env.STRIPE_PRO_MONTHLY_PRICE_ID = 'price_month';
+    process.env.STRIPE_PRO_ANNUAL_PRICE_ID = 'price_year';
+    delete process.env.STRIPE_WEBHOOK_SECRET;
+    assert.deepEqual(getConfiguredStripeIntervals(), { monthly: false, annual: false });
+    process.env.STRIPE_WEBHOOK_SECRET = 'whsec_abc';
+    assert.deepEqual(getConfiguredStripeIntervals(), { monthly: true, annual: true });
+  } finally {
+    process.env = saved;
+  }
 });
