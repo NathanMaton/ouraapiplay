@@ -31,12 +31,7 @@ export async function POST(req: NextRequest) {
     }
 
     const event = JSON.parse(rawBody) as StripeWebhookEvent;
-    if (event.livemode === true) {
-      return NextResponse.json(
-        { error: 'Live Stripe events are blocked; test mode only.' },
-        { status: 400 }
-      );
-    }
+    const isTestEvent = event.livemode === false;
 
     const obj = event.data?.object || {};
     const admin = getAdminSupabase();
@@ -88,7 +83,7 @@ export async function POST(req: NextRequest) {
               user_id: userId,
               plan: mapStripeSubscriptionToPlan(nextStatus),
               status: nextStatus,
-              test_mode: true,
+              test_mode: isTestEvent,
               stripe_customer_id: customerId,
               stripe_subscription_id: subscriptionId,
               current_period_end: nextPeriodEnd,
@@ -140,7 +135,11 @@ export async function POST(req: NextRequest) {
             .eq('user_id', userId)
             .maybeSingle();
           if (!existing) {
-            return NextResponse.json({ received: true, testMode: true });
+            return NextResponse.json({
+              received: true,
+              livemode: Boolean(event.livemode),
+              testMode: isTestEvent,
+            });
           }
         }
         const { error } = await admin.from('hl_subscriptions').upsert(
@@ -148,7 +147,7 @@ export async function POST(req: NextRequest) {
             user_id: userId,
             plan,
             status,
-            test_mode: true,
+            test_mode: isTestEvent,
             stripe_customer_id: customerId,
             stripe_subscription_id: subscriptionId,
             stripe_price_id: priceId,
@@ -162,7 +161,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ received: true, testMode: true });
+    return NextResponse.json({
+      received: true,
+      livemode: Boolean(event.livemode),
+      testMode: isTestEvent,
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Webhook handling failed' },

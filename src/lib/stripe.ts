@@ -10,7 +10,7 @@ export const PRO_PRICING = {
   trialDays: 14,
 } as const;
 
-export class StripeTestModeError extends Error {
+export class StripeBillingError extends Error {
   status: number;
   constructor(message: string, status = 503) {
     super(message);
@@ -19,21 +19,31 @@ export class StripeTestModeError extends Error {
 }
 
 export function isTestModeStripeKey(key: string | undefined | null): boolean {
-  return typeof key === 'string' && key.trim().startsWith('sk_test_');
+  const trimmed = (key || '').trim();
+  return trimmed.startsWith('sk_test_') || trimmed.startsWith('rk_test_');
 }
 
-export function assertStripeTestModeKey(key: string | undefined | null): string {
+export function isLiveModeStripeKey(key: string | undefined | null): boolean {
+  const trimmed = (key || '').trim();
+  return trimmed.startsWith('sk_live_') || trimmed.startsWith('rk_live_');
+}
+
+export function isValidStripeSecretKey(key: string | undefined | null): boolean {
+  return isLiveModeStripeKey(key) || isTestModeStripeKey(key);
+}
+
+export function assertStripeSecretKey(key: string | undefined | null): string {
   const trimmed = (key || '').trim();
   if (!trimmed) {
-    throw new StripeTestModeError(
-      'Stripe test mode is not configured yet (missing STRIPE_SECRET_KEY). Checkout stays disabled until the Stripe key is added.',
+    throw new StripeBillingError(
+      'Stripe billing is not configured yet (missing STRIPE_SECRET_KEY).',
       503
     );
   }
-  if (!trimmed.startsWith('sk_test_')) {
-    throw new StripeTestModeError(
-      'Live Stripe keys are blocked while checkout is in test-only mode. Configure a sk_test_ key for test mode.',
-      403
+  if (!isValidStripeSecretKey(trimmed)) {
+    throw new StripeBillingError(
+      'Invalid STRIPE_SECRET_KEY format. Expected a Stripe secret or restricted key (sk_live_, sk_test_, rk_live_, or rk_test_).',
+      500
     );
   }
   return trimmed;
@@ -47,14 +57,14 @@ export function resolveStripeProPriceId(interval: BillingInterval = 'month'): st
 }
 
 export function getConfiguredStripeIntervals(): { monthly: boolean; annual: boolean } {
-  const hasTestKey = isTestModeStripeKey(process.env.STRIPE_SECRET_KEY);
+  const hasKey = isValidStripeSecretKey(process.env.STRIPE_SECRET_KEY);
   return {
-    monthly: hasTestKey && Boolean(resolveStripeProPriceId('month')),
-    annual: hasTestKey && Boolean(resolveStripeProPriceId('year')),
+    monthly: hasKey && Boolean(resolveStripeProPriceId('month')),
+    annual: hasKey && Boolean(resolveStripeProPriceId('year')),
   };
 }
 
-export function isStripeTestModeConfigured(): boolean {
+export function isStripeConfigured(): boolean {
   const intervals = getConfiguredStripeIntervals();
   return intervals.monthly || intervals.annual;
 }
@@ -103,7 +113,7 @@ async function stripePost<T>(
   path: string,
   params: Record<string, string>
 ): Promise<T> {
-  const key = assertStripeTestModeKey(secretKey);
+  const key = assertStripeSecretKey(secretKey);
   const body = new URLSearchParams(params);
   const res = await fetch(`${STRIPE_API_BASE}${path}`, {
     method: 'POST',
@@ -115,7 +125,7 @@ async function stripePost<T>(
   });
   const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } } & T;
   if (!res.ok) {
-    throw new StripeTestModeError(
+    throw new StripeBillingError(
       json.error?.message || `Stripe request failed (${res.status})`,
       res.status >= 400 && res.status < 500 ? res.status : 502
     );
@@ -156,7 +166,7 @@ export function buildStripeCheckoutParams(args: {
   return params;
 }
 
-export async function createStripeTestCheckoutSession(args: {
+export async function createStripeCheckoutSession(args: {
   secretKey: string;
   priceId: string;
   userId: string;
@@ -170,7 +180,7 @@ export async function createStripeTestCheckoutSession(args: {
   return stripePost<{ id: string; url: string }>(args.secretKey, '/checkout/sessions', params);
 }
 
-export async function createStripeTestPortalSession(args: {
+export async function createStripePortalSession(args: {
   secretKey: string;
   customerId: string;
   returnUrl: string;
@@ -181,11 +191,11 @@ export async function createStripeTestPortalSession(args: {
   });
 }
 
-export async function cancelStripeTestSubscription(args: {
+export async function cancelStripeSubscription(args: {
   secretKey: string;
   subscriptionId: string;
 }): Promise<void> {
-  const key = assertStripeTestModeKey(args.secretKey);
+  const key = assertStripeSecretKey(args.secretKey);
   const res = await fetch(
     `${STRIPE_API_BASE}/subscriptions/${encodeURIComponent(args.subscriptionId)}`,
     {
@@ -195,8 +205,8 @@ export async function cancelStripeTestSubscription(args: {
   );
   if (!res.ok && res.status !== 404) {
     const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    throw new StripeTestModeError(
-      json.error?.message || `Failed to cancel Stripe test subscription (${res.status})`,
+    throw new StripeBillingError(
+      json.error?.message || `Failed to cancel Stripe subscription (${res.status})`,
       502
     );
   }
