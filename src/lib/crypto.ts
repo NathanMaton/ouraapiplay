@@ -63,6 +63,10 @@ export function sanitizeOAuthReturnOrigin(
       ? new URL(process.env.NEXT_PUBLIC_APP_URL).origin
       : null;
     if (envOrigin && origin === envOrigin) return origin;
+    const whoopRedirectOrigin = process.env.WHOOP_REDIRECT_URI?.trim()
+      ? new URL(process.env.WHOOP_REDIRECT_URI.trim()).origin
+      : null;
+    if (whoopRedirectOrigin && origin === whoopRedirectOrigin) return origin;
     const fallbackOrigin = new URL(cleanFallback).origin;
     if (origin === fallbackOrigin) return origin;
   } catch {

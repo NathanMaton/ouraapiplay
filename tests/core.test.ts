@@ -46,6 +46,10 @@ test('signOAuthState and verifyOAuthState validate provider, signature, and safe
     sanitizeOAuthReturnOrigin('https://evil.example.com', 'https://ouraapiplay.vercel.app'),
     'https://ouraapiplay.vercel.app'
   );
+  assert.equal(
+    sanitizeOAuthReturnOrigin('https://custom.example.com', 'https://custom.example.com'),
+    'https://custom.example.com'
+  );
 });
 
 test('buildDailySummaries and computeExperimentImpact calculate baseline vs during deltas', () => {

@@ -15,8 +15,14 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    const returnOrigin = sanitizeOAuthReturnOrigin(getAppBaseUrl(req), 'https://labofone.app');
     const redirectUri = getWhoopRedirectUri(req);
+    let fallbackOrigin = 'https://labofone.app';
+    try {
+      fallbackOrigin = new URL(redirectUri).origin;
+    } catch {
+      // Keep default fallback origin
+    }
+    const returnOrigin = sanitizeOAuthReturnOrigin(getAppBaseUrl(req), fallbackOrigin);
     const state = signOAuthState({
       userId: user.id,
       provider: 'whoop',
