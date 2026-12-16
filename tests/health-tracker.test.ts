@@ -4,6 +4,18 @@ import { readHealthTracker } from '../src/lib/health-tracker';
 import { summarizeTrackerForCoach } from '../src/lib/health-tracker-summary';
 
 test('Health Tracker uses the scoped session and matches Tracker calendar and undo behavior', async (t) => {
+  if (!('WebSocket' in globalThis)) {
+    Object.defineProperty(globalThis, 'WebSocket', {
+      configurable: true,
+      value: class UnexpectedWebSocket {
+        constructor() {
+          assert.fail('Health Tracker reads must not open a WebSocket');
+        }
+      },
+    });
+    t.after(() => { Reflect.deleteProperty(globalThis, 'WebSocket'); });
+  }
+
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://tracker.example.com';
