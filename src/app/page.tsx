@@ -56,6 +56,13 @@ export default function HomePage() {
       setSession(s.session);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      if (s) {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('auth')) {
+          url.searchParams.delete('auth');
+          window.history.replaceState(null, '', url);
+        }
+      }
       setSession(s);
       if (s && event === 'SIGNED_IN') {
         try {
