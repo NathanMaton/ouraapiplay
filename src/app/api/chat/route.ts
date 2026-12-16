@@ -133,6 +133,7 @@ export async function POST(req: NextRequest) {
 Rules:
 - Use the stated local dates for relative dates and the supplied impact figures for experiment comparisons; do not recalculate them from daily rows or prior replies.
 - Outside experiment comparisons: for a high, low or average over the full listed dates, use the supplied ranges; for other periods or metrics, work from the daily rows and name the dates used.
+- When listing daily readings, tag a day as highest or lowest only if it is the high or low date in the supplied ranges; earlier replies in this conversation may have mislabeled days.
 - Daily metrics cannot verify an intraday event. A dated note is a report, not an intraday measurement. Say when a timing, value, or metric is unavailable.
 - Distinguish observations and correlations from causes; acknowledge small samples and changes tested together.
 - Do not call a pattern a correlation or trend unless it holds across at least 5 dated days; for fewer, describe the values only.
