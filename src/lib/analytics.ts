@@ -1,4 +1,4 @@
-import { computeDeepExperimentStats } from './n-of-1-stats';
+import { computeDeepExperimentStats, formatExperimentDelta } from './n-of-1-stats';
 import type {
   DailySummary,
   Experiment,
@@ -388,6 +388,22 @@ export function buildAiContextSummary(
       lines.push('\nRANGES OVER THESE DATES (authoritative highs, lows and averages):');
       lines.push(...rangeLines);
     }
+
+    const lastSeven = recent.slice(-7);
+    const averages = summarizeDailyMetrics(lastSeven);
+    const metrics: Array<[string, number | null, string]> = [
+      ['Energy', averages.avgEnergy, '/10'],
+      ['Sleep', averages.avgSleepHrs, 'h'],
+      ['Whoop recovery', averages.avgWhoopRecovery, '%'],
+      ['Oura readiness', averages.avgOuraReadiness, '/100'],
+      ['HRV', averages.avgHrv, 'ms'],
+    ];
+    const daysLabel = `${lastSeven.length} RECORDED ${lastSeven.length === 1 ? 'DAY' : 'DAYS'}`;
+    const availability = lastSeven.length < 7 ? 'fewer than 7 available; ' : '';
+    lines.push(`\nAVERAGES FOR THE LAST ${daysLabel} (${lastSeven[0].date} to ${lastSeven[lastSeven.length - 1].date}; ${availability}missing values excluded):`);
+    lines.push(...metrics.map(([label, value, unit]) =>
+      `- ${label}: ${value === null ? 'no data' : `${value}${unit}`}`
+    ));
   }
 
   if (recent.some((d) => d.cpap_usage_hrs !== null || d.cpap_ahi !== null)) {
@@ -401,20 +417,24 @@ export function buildAiContextSummary(
     lines.push('- No experiments created yet.');
   } else {
     for (const exp of experiments) {
-      const impact = computeExperimentImpact(exp, dailySummaries, logs);
+      const impact = computeDeepExperimentStats(exp, dailySummaries, logs, { lagDays: 0 });
+      const loggedDays = logs.filter((log) => log.experiment_id === exp.id).length;
+      const duringLabel = impact.adherenceMode === 'logged' ? 'adhered' : 'in-window (unlogged)';
       const metricSummary = impact.metrics
         .map((m) => {
-          const baseline = m.baselineAvg === null ? 'no data' : `${m.baselineAvg}${m.unit}`;
-          const during = m.duringAvg === null ? 'no data' : `${m.duringAvg}${m.unit}`;
+          const baseline = m.preStartAvg === null ? 'no data' : `${m.preStartAvg}${m.unit}`;
+          const during = m.adheredAvg === null ? 'no data' : `${m.adheredAvg}${m.unit}`;
           const deltaStr =
-            m.delta !== null ? ` (${m.delta >= 0 ? '+' : ''}${m.delta}${m.unit} vs baseline)` : '';
-          return `${m.label}: baseline=${baseline}, during=${during}${deltaStr}`;
+            m.deltaVsPreStart === null
+              ? 'no data'
+              : formatExperimentDelta(m.deltaVsPreStart, m.unit);
+          return `${m.label}: baseline=${baseline}, during=${during}, delta vs pre-start=${deltaStr}`;
         })
         .join(', ');
       lines.push(
         `- [${exp.status.toUpperCase()}] "${exp.title}" (started ${exp.started_at}${
           exp.ended_at ? `, ended ${exp.ended_at}` : ''
-        }): Hypothesis: ${exp.hypothesis || 'n/a'}. Protocol: ${exp.protocol || 'n/a'}. ${impact.loggedDays} log entries total, ${impact.adheredDays} distinct adhered dates; ${impact.baselineDays} baseline days and ${impact.duringDays} during days used for comparison. Use these Impact figures as authoritative: ${metricSummary}`
+        }): Hypothesis: ${exp.hypothesis || 'n/a'}. Protocol: ${exp.protocol || 'n/a'}. ${loggedDays} log entries total. Dashboard same-day comparison: ${impact.preStartDays} pre-start baseline days, ${impact.adheredDays} ${duringLabel} days, ${impact.missedDays} missed days. ${metricSummary}`
       );
     }
   }

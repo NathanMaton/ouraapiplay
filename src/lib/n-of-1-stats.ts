@@ -87,6 +87,10 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
+export function formatExperimentDelta(delta: number, unit: string): string {
+  return `${delta >= 0 ? '+' : ''}${delta}${unit === '%' ? ' pp' : unit}`;
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
