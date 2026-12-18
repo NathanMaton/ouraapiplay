@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
+import { requireProSubscription } from '@/lib/subscription';
 import { fetchExperimentRecords } from '@/lib/experiment-records';
 import { buildAiContextSummary, buildDailySummaries, getCoachCalendar } from '@/lib/analytics';
 import { identifyExperimentResultsQuestion, renderExperimentResults } from '@/lib/coach-experiment-reply';
@@ -70,13 +71,14 @@ export async function DELETE(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const { user, token } = await requireUser(req);
+    const admin = getAdminSupabase();
+    await requireProSubscription(admin, user.id);
+
     const body = (await req.json()) as { message?: string; timeZone?: string };
     const message = (body.message || '').trim();
     if (!message) {
       return NextResponse.json({ error: 'Message is required' }, { status: 400 });
     }
-
-    const admin = getAdminSupabase();
 
     const [sourcesRes, [observations, logs], expsRes, mediaRes, historyRes, healthTracker] = await Promise.all([
       admin.from('hl_sources').select('*').eq('user_id', user.id),
