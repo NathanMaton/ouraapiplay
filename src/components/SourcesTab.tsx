@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   Camera,
@@ -579,35 +579,36 @@ export function SourcesTab({
       </div>
 
       {/* PASSIVE CAMERA & FUTURE SOURCES CARD */}
-      <div className="rounded-2xl bg-[#11161f] border border-violet-500/30 p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-violet-400">
-              <Camera className="w-5 h-5" />
+      {process.env.NODE_ENV !== 'production' && (
+        <div className="rounded-2xl bg-[#11161f] border border-violet-500/30 p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-violet-400">
+                <Camera className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-white">
+                  Workspace Camera Feeds &amp; Passive Sensors (Phase 2 Ready)
+                </h3>
+                <p className="text-xs text-slate-400">
+                  The unified <code className="text-violet-300">hl_observations</code> +{' '}
+                  <code className="text-violet-300">hl_media_events</code> data model already accepts passive camera &amp; environment streams via{' '}
+                  <code className="text-violet-300">POST /api/ingest/passive</code>.
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-sm font-semibold text-white">
-                Workspace Camera Feeds &amp; Passive Sensors (Phase 2 Ready)
-              </h3>
-              <p className="text-xs text-slate-400">
-                The unified <code className="text-violet-300">hl_observations</code> +{' '}
-                <code className="text-violet-300">hl_media_events</code> data model already accepts passive camera &amp; environment streams via{' '}
-                <code className="text-violet-300">POST /api/ingest/passive</code>.
-              </p>
-            </div>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => run('cam-test', onSendTestCameraEvent)}
+              className="px-3.5 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 text-xs font-semibold transition"
+            >
+              {busy === 'cam-test' ? 'Sending...' : 'Send Test Camera Event'}
+            </button>
           </div>
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={() => run('cam-test', onSendTestCameraEvent)}
-            className="px-3.5 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 text-xs font-semibold transition"
-          >
-            {busy === 'cam-test' ? 'Sending...' : 'Send Test Camera Event'}
-          </button>
-        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <pre className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 text-[11px] text-slate-300 overflow-x-auto">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <pre className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 text-[11px] text-slate-300 overflow-x-auto">
 {`POST ${oauthConfig.appUrl}/api/ingest/passive
 Authorization: Bearer <supabase_access_token>
 
@@ -621,33 +622,34 @@ Authorization: Bearer <supabase_access_token>
     { "domain": "vision_event", "metric_key": "desk_presence_min", "value_num": 120, "unit": "min" }
   ]
 }`}
-          </pre>
+            </pre>
 
-          <div className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 space-y-2">
-            <div className="text-xs font-semibold text-slate-200">Recent Passive Events</div>
-            {mediaEvents.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                No passive camera events ingested yet. Click &ldquo;Send Test Camera Event&rdquo; to verify the pipeline end to end.
-              </p>
-            ) : (
-              <div className="space-y-2 max-h-44 overflow-y-auto">
-                {mediaEvents.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="rounded-lg bg-[#11161f] border border-[#242e40] p-2.5 text-xs space-y-0.5"
-                  >
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-violet-300">{ev.event_type}</span>
-                      <span className="text-slate-500">{ev.captured_at.slice(0, 16).replace('T', ' ')}</span>
+            <div className="rounded-xl bg-[#0a0d12] border border-[#242e40] p-3.5 space-y-2">
+              <div className="text-xs font-semibold text-slate-200">Recent Passive Events</div>
+              {mediaEvents.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No passive camera events ingested yet. Click &ldquo;Send Test Camera Event&rdquo; to verify the pipeline end to end.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-44 overflow-y-auto">
+                  {mediaEvents.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="rounded-lg bg-[#11161f] border border-[#242e40] p-2.5 text-xs space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-violet-300">{ev.event_type}</span>
+                        <span className="text-slate-500">{ev.captured_at.slice(0, 16).replace('T', ' ')}</span>
+                      </div>
+                      <div className="text-slate-300">{ev.summary}</div>
                     </div>
-                    <div className="text-slate-300">{ev.summary}</div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* ACCOUNT, DATA EXPORT & PRIVACY CARD */}
       <div className="rounded-2xl bg-[#11161f] border border-[#242e40] p-5 space-y-4">
@@ -766,8 +768,8 @@ Authorization: Bearer <supabase_access_token>
 
         <p className="text-[11px] text-slate-500">
           AI Coach disclosure: when you send a message in Coach Chat, summarized daily metrics and
-          experiment results are sent to the configured LLM provider via Vercel AI Gateway. Health
-          Lab is for personal tracking only and does not diagnose or prescribe medical changes.
+          experiment results are sent to the configured LLM provider via Vercel AI Gateway. Lab of One
+          is for personal tracking only and does not diagnose or prescribe medical changes.
         </p>
       </div>
 

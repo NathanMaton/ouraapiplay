@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
+import { getBillingSubscription } from '@/lib/subscription';
 import {
   getConfiguredStripeIntervals,
   isStripeConfigured,
@@ -16,19 +17,7 @@ export async function GET(req: NextRequest) {
     const intervals = getConfiguredStripeIntervals();
     const testMode = isTestModeStripeKey(process.env.STRIPE_SECRET_KEY);
 
-    const { data, error } = await admin
-      .from('hl_subscriptions')
-      .select(
-        'plan, status, test_mode, stripe_customer_id, stripe_subscription_id, current_period_end, cancel_at_period_end'
-      )
-      .eq('user_id', user.id)
-      .maybeSingle();
-
-    if (error && error.code !== '42P01' && error.code !== 'PGRST205') {
-      throw error;
-    }
-
-    const sameModeSub = data && Boolean(data.test_mode) === testMode ? data : null;
+    const sameModeSub = await getBillingSubscription(admin, user.id, testMode);
 
     return NextResponse.json({
       plan: sameModeSub?.plan === 'pro' ? 'pro' : 'free',

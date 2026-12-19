@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase';
+import { requireProSubscription } from '@/lib/subscription';
 import { buildDailySummaries } from '@/lib/analytics';
 import { buildClinicianReportSnapshot } from '@/lib/clinician-report';
 import type { Experiment, ExperimentLog, HealthObservation } from '@/lib/types';
@@ -62,6 +63,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const { user } = await requireUser(req);
+    const admin = getAdminSupabase();
+    await requireProSubscription(admin, user.id);
+
     const body = (await req.json().catch(() => ({}))) as {
       title?: string;
       windowDays?: number;
@@ -94,7 +98,6 @@ export async function POST(req: NextRequest) {
         ? new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString()
         : null;
 
-    const admin = getAdminSupabase();
     const [observations, logs, expRes] = await Promise.all([
       fetchAllRows<HealthObservation>((from, to) =>
         admin
